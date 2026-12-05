@@ -14,6 +14,7 @@ _ = sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 emit_benchforge_v2 = cast(Any, importlib.import_module("scripts.emit_benchforge_v2"))
 generate_manifest = cast(Any, importlib.import_module("scripts.generate_manifest"))
 generate_report = cast(Any, importlib.import_module("scripts.generate_report"))
+row_count_sweep = cast(Any, importlib.import_module("scripts.row_count_sweep"))
 
 
 def _benchforge_payload() -> dict[str, object]:
@@ -80,6 +81,80 @@ def _software(payload: dict[str, object]) -> dict[str, object]:
 def _first_result(payload: dict[str, object]) -> dict[str, object]:
     results = cast(list[dict[str, object]], payload["results"])
     return results[0]
+
+
+class TestRowCountSweep:
+    def test_summary_labels_per_row_fetch_latency_in_microseconds(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        class FakeConnection:
+            def __init__(self) -> None:
+                self.autocommit = False
+                self.close_calls = 0
+
+            def close(self) -> None:
+                self.close_calls += 1
+
+        conn = FakeConnection()
+        setup_calls: list[int] = []
+        teardown_calls = 0
+
+        def fake_setup_table(connection: object, row_count: int) -> None:
+            assert connection is conn
+            setup_calls.append(row_count)
+
+        def fake_teardown_table(connection: object) -> None:
+            nonlocal teardown_calls
+            assert connection is conn
+            teardown_calls += 1
+
+        def fake_bench_select_fetch(
+            connection: object, row_count: int, iterations: int, warmup: int
+        ) -> dict[str, dict[str, float]]:
+            assert connection is conn
+            assert row_count == 100
+            return {
+                "execute": {"mean_ms": 2.0},
+                "fetch": {"mean_ms": 1.0},
+                "total": {"mean_ms": 3.0},
+            }
+
+        output_path = tmp_path / "sweep.json"
+        monkeypatch.setattr(row_count_sweep, "Connection", lambda **kwargs: conn)
+        monkeypatch.setattr(row_count_sweep, "setup_table", fake_setup_table)
+        monkeypatch.setattr(row_count_sweep, "teardown_table", fake_teardown_table)
+        monkeypatch.setattr(row_count_sweep, "bench_select_fetch", fake_bench_select_fetch)
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "row_count_sweep.py",
+                "--max-rows",
+                "100",
+                "--iterations",
+                "1",
+                "--warmup",
+                "0",
+                "--output",
+                str(output_path),
+            ],
+        )
+
+        row_count_sweep.main()
+        output = capsys.readouterr().out
+
+        assert setup_calls == [100]
+        assert teardown_calls == 1
+        assert conn.close_calls == 1
+        assert "µs/row" in output
+        assert "ms/row" not in output
+        assert "10.000µs" in output
+        assert "Execute (ms)" in output
+        assert "Fetch (ms)" in output
+        assert "Total (ms)" in output
+
+        report = json.loads(output_path.read_text(encoding="utf-8"))
+        assert report["sweep"]["100"]["fetch"]["mean_ms"] == 1.0
 
 
 class TestEmitBenchforgeV2:
