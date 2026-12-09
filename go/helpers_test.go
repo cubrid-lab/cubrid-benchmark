@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	_ "github.com/cubrid-labs/cubrid-go"
+	_ "github.com/cubrid-lab/cubrid-go"
 	_ "github.com/go-sql-driver/mysql"
 )
 

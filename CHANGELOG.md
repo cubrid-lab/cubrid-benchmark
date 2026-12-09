@@ -10,9 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Use the current organization name everywhere: "CUBRID Lab" in prose and the license, and
   `cubrid-lab` in URLs (repository links, the Rust `cubrid-rs` git dependency at the same pinned
   rev, and the `benchforge_v2.json` schema `$id`). The Go benchmark module path is now
-  `github.com/cubrid-lab/cubrid-benchmark/go`. The Go benchmarks still require
-  `github.com/cubrid-labs/cubrid-go v0.2.1`, because cubrid-go has not yet published a release
-  under `github.com/cubrid-lab/cubrid-go`; switch the `require` and imports once it does.
+  `github.com/cubrid-lab/cubrid-benchmark/go`. The Go benchmarks now require
+  `github.com/cubrid-lab/cubrid-go v0.3.0` (previously `github.com/cubrid-labs/cubrid-go v0.2.1`)
+  and import the driver under the new path. The benchmark code only uses `db.Begin()` and `?`
+  placeholders, so the v0.3.0 `BeginTx` option rejection and escaping changes do not affect it.
 
 ### Documentation
 - Add the CUBRID Lab brand icon to the README.
