@@ -10,7 +10,6 @@ from pathlib import Path
 
 from pycubrid.connection import Connection
 
-
 ROW_COUNTS = [100, 500, 1000, 5000, 10000]
 
 
@@ -99,9 +98,7 @@ def bench_select_fetch(conn: Connection, row_count: int, iterations: int, warmup
     return {
         "execute": compute_stats(execute_times),
         "fetch": compute_stats(fetch_times),
-        "total": compute_stats(
-            [e + f for e, f in zip(execute_times, fetch_times)]
-        ),
+        "total": compute_stats([e + f for e, f in zip(execute_times, fetch_times)]),
     }
 
 
@@ -118,8 +115,9 @@ def main() -> None:
     parser.add_argument("--output", type=str, default="sweep.json")
     args = parser.parse_args()
 
-    conn = Connection(host=args.host, port=args.port, database=args.db,
-                      user=args.user, password=args.password)
+    conn = Connection(
+        host=args.host, port=args.port, database=args.db, user=args.user, password=args.password
+    )
     conn.autocommit = False
 
     print(f"Setting up table with {args.max_rows} rows...")
@@ -153,7 +151,10 @@ def main() -> None:
     print(f"\nResults written to {output_path}")
 
     print("\n--- Row-Count Sweep Summary ---")
-    print(f"{'Rows':>6s}  {'Execute (ms)':>13s}  {'Fetch (ms)':>11s}  {'Total (ms)':>11s}  {'ms/row':>8s}")
+    print(
+        f"{'Rows':>6s}  {'Execute (ms)':>13s}  {'Fetch (ms)':>11s}  "
+        f"{'Total (ms)':>11s}  {'µs/row':>8s}"
+    )
     print("-" * 60)
     for rc_str, data in results["sweep"].items():
         rc = int(rc_str)
