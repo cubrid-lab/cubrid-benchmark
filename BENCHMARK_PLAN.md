@@ -206,7 +206,7 @@ CREATE TABLE order_items (
 | Language | CUBRID Driver | MySQL Driver | Worker Status | Track |
 |----------|---------------|-------------|---------------|-------|
 | Python | pycubrid v0.5.0 | PyMySQL | ✅ In-process worker | A |
-| Go | cubrid-go v0.2.1 | go-sql-driver/mysql | ✅ External worker | A + B (primary) |
+| Go | cubrid-go v0.3.0 | go-sql-driver/mysql | ✅ External worker | A + B (primary) |
 | TypeScript | cubrid-client v1.1.0 | mysql2 | ✅ External worker | A |
 
 #### Phase 2 — Short-term (ORM workers needed)

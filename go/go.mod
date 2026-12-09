@@ -2,10 +2,8 @@ module github.com/cubrid-lab/cubrid-benchmark/go
 
 go 1.22
 
-// github.com/cubrid-labs/cubrid-go stays on the old path until cubrid-go publishes a
-// release under github.com/cubrid-lab/cubrid-go; then switch this require and the imports.
 require (
-	github.com/cubrid-labs/cubrid-go v0.2.1
+	github.com/cubrid-lab/cubrid-go v0.3.0
 	github.com/go-sql-driver/mysql v1.8.1
 )
 
