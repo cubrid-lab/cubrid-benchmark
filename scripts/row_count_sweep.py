@@ -45,31 +45,35 @@ def compute_stats(times_ns: list[int]) -> dict:
 
 def setup_table(conn: Connection, row_count: int) -> None:
     cur = conn.cursor()
-    cur.execute("DROP TABLE IF EXISTS bench_sweep")
-    cur.execute("""
-        CREATE TABLE bench_sweep (
-            id INT PRIMARY KEY,
-            name VARCHAR(100) NOT NULL,
-            email VARCHAR(200) NOT NULL,
-            age INT NOT NULL
-        )
-    """)
-    conn.commit()
+    try:
+        cur.execute("DROP TABLE IF EXISTS bench_sweep")
+        cur.execute("""
+            CREATE TABLE bench_sweep (
+                id INT PRIMARY KEY,
+                name VARCHAR(100) NOT NULL,
+                email VARCHAR(200) NOT NULL,
+                age INT NOT NULL
+            )
+        """)
+        conn.commit()
 
-    for i in range(1, row_count + 1):
-        cur.execute(
-            "INSERT INTO bench_sweep (id, name, email, age) VALUES (?, ?, ?, ?)",
-            (i, f"user_{i}", f"user_{i}@example.com", 20 + (i % 50)),
-        )
-    conn.commit()
-    cur.close()
+        for i in range(1, row_count + 1):
+            cur.execute(
+                "INSERT INTO bench_sweep (id, name, email, age) VALUES (?, ?, ?, ?)",
+                (i, f"user_{i}", f"user_{i}@example.com", 20 + (i % 50)),
+            )
+        conn.commit()
+    finally:
+        cur.close()
 
 
 def teardown_table(conn: Connection) -> None:
     cur = conn.cursor()
-    cur.execute("DROP TABLE IF EXISTS bench_sweep")
-    conn.commit()
-    cur.close()
+    try:
+        cur.execute("DROP TABLE IF EXISTS bench_sweep")
+        conn.commit()
+    finally:
+        cur.close()
 
 
 def bench_select_fetch(conn: Connection, row_count: int, iterations: int, warmup: int) -> dict:
@@ -80,21 +84,21 @@ def bench_select_fetch(conn: Connection, row_count: int, iterations: int, warmup
 
     for i in range(warmup + iterations):
         cur = conn.cursor()
+        try:
+            t0 = time.perf_counter_ns()
+            cur.execute(query)
+            t1 = time.perf_counter_ns()
 
-        t0 = time.perf_counter_ns()
-        cur.execute(query)
-        t1 = time.perf_counter_ns()
+            rows = cur.fetchall()
+            t2 = time.perf_counter_ns()
 
-        rows = cur.fetchall()
-        t2 = time.perf_counter_ns()
+            assert len(rows) == row_count, f"Expected {row_count} rows, got {len(rows)}"
 
-        cur.close()
-
-        assert len(rows) == row_count, f"Expected {row_count} rows, got {len(rows)}"
-
-        if i >= warmup:
-            execute_times.append(t1 - t0)
-            fetch_times.append(t2 - t1)
+            if i >= warmup:
+                execute_times.append(t1 - t0)
+                fetch_times.append(t2 - t1)
+        finally:
+            cur.close()
 
     return {
         "execute": compute_stats(execute_times),
@@ -118,50 +122,79 @@ def main() -> None:
     parser.add_argument("--output", type=str, default="sweep.json")
     args = parser.parse_args()
 
-    conn = Connection(host=args.host, port=args.port, database=args.db,
-                      user=args.user, password=args.password)
-    conn.autocommit = False
+    conn = None
+    bench_sweep_created = False
+    original_error = None
 
-    print(f"Setting up table with {args.max_rows} rows...")
-    setup_table(conn, args.max_rows)
+    try:
+        conn = Connection(host=args.host, port=args.port, database=args.db,
+                          user=args.user, password=args.password)
+        conn.autocommit = False
 
-    results: dict = {
-        "metadata": {
-            "tool": "row_count_sweep.py",
-            "pycubrid_version": "0.5.0+16a8634",
-            "python_version": "CPython 3.12.8",
-            "iterations": args.iterations,
-            "warmup": args.warmup,
-            "timer": "time.perf_counter_ns()",
-            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-        },
-        "sweep": {},
-    }
+        print(f"Setting up table with {args.max_rows} rows...")
+        setup_table(conn, args.max_rows)
+        bench_sweep_created = True
 
-    row_counts = [rc for rc in ROW_COUNTS if rc <= args.max_rows]
+        results: dict = {
+            "metadata": {
+                "tool": "row_count_sweep.py",
+                "pycubrid_version": "0.5.0+16a8634",
+                "python_version": "CPython 3.12.8",
+                "iterations": args.iterations,
+                "warmup": args.warmup,
+                "timer": "time.perf_counter_ns()",
+                "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            },
+            "sweep": {},
+        }
 
-    for rc in row_counts:
-        print(f"  Benchmarking {rc:>5d} rows ({args.iterations} iterations)...")
-        sweep_result = bench_select_fetch(conn, rc, args.iterations, args.warmup)
-        results["sweep"][str(rc)] = sweep_result
+        row_counts = [rc for rc in ROW_COUNTS if rc <= args.max_rows]
 
-    teardown_table(conn)
-    conn.close()
+        for rc in row_counts:
+            print(f"  Benchmarking {rc:>5d} rows ({args.iterations} iterations)...")
+            sweep_result = bench_select_fetch(conn, rc, args.iterations, args.warmup)
+            results["sweep"][str(rc)] = sweep_result
 
-    output_path = Path(args.output)
-    output_path.write_text(json.dumps(results, indent=2) + "\n")
-    print(f"\nResults written to {output_path}")
+        output_path = Path(args.output)
+        output_path.write_text(json.dumps(results, indent=2) + "\n")
+        print(f"\nResults written to {output_path}")
 
-    print("\n--- Row-Count Sweep Summary ---")
-    print(f"{'Rows':>6s}  {'Execute (ms)':>13s}  {'Fetch (ms)':>11s}  {'Total (ms)':>11s}  {'ms/row':>8s}")
-    print("-" * 60)
-    for rc_str, data in results["sweep"].items():
-        rc = int(rc_str)
-        exe = data["execute"]["mean_ms"]
-        fetch = data["fetch"]["mean_ms"]
-        total = data["total"]["mean_ms"]
-        per_row = fetch / rc * 1000 if rc > 0 else 0
-        print(f"{rc:>6d}  {exe:>13.3f}  {fetch:>11.3f}  {total:>11.3f}  {per_row:>7.3f}µs")
+        print("\n--- Row-Count Sweep Summary ---")
+        print(f"{'Rows':>6s}  {'Execute (ms)':>13s}  {'Fetch (ms)':>11s}  {'Total (ms)':>11s}  {'ms/row':>8s}")
+        print("-" * 60)
+        for rc_str, data in results["sweep"].items():
+            rc = int(rc_str)
+            exe = data["execute"]["mean_ms"]
+            fetch = data["fetch"]["mean_ms"]
+            total = data["total"]["mean_ms"]
+            per_row = fetch / rc * 1000 if rc > 0 else 0
+            print(f"{rc:>6d}  {exe:>13.3f}  {fetch:>11.3f}  {total:>11.3f}  {per_row:>7.3f}µs")
+
+    except Exception as e:
+        original_error = e
+        print(f"\n[ERROR] Benchmark failed: {e}", flush=True)
+    finally:
+        # Ensure cleanup happens regardless of success or failure
+        cleanup_errors = []
+        if bench_sweep_created and conn is not None:
+            try:
+                teardown_table(conn)
+            except Exception as cleanup_e:
+                cleanup_errors.append(str(cleanup_e))
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception as close_e:
+                cleanup_errors.append(str(close_e))
+
+        # Report cleanup failures if any
+        if cleanup_errors:
+            for err in cleanup_errors:
+                print(f"[CLEANUP ERROR] {err}", flush=True)
+
+        # Re-raise the original error after cleanup
+        if original_error is not None:
+            raise original_error
 
 
 if __name__ == "__main__":
