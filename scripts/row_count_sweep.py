@@ -127,8 +127,13 @@ def main() -> None:
     original_error = None
 
     try:
-        conn = Connection(host=args.host, port=args.port, database=args.db,
-                          user=args.user, password=args.password)
+        conn = Connection(
+            host=args.host,
+            port=args.port,
+            database=args.db,
+            user=args.user,
+            password=args.password,
+        )
         conn.autocommit = False
 
         print(f"Setting up table with {args.max_rows} rows...")
@@ -160,7 +165,10 @@ def main() -> None:
         print(f"\nResults written to {output_path}")
 
         print("\n--- Row-Count Sweep Summary ---")
-        print(f"{'Rows':>6s}  {'Execute (ms)':>13s}  {'Fetch (ms)':>11s}  {'Total (ms)':>11s}  {'ms/row':>8s}")
+        print(
+            f"{'Rows':>6s}  {'Execute (ms)':>13s}  {'Fetch (ms)':>11s}  "
+            f"{'Total (ms)':>11s}  {'ms/row':>8s}"
+        )
         print("-" * 60)
         for rc_str, data in results["sweep"].items():
             rc = int(rc_str)
@@ -168,31 +176,60 @@ def main() -> None:
             fetch = data["fetch"]["mean_ms"]
             total = data["total"]["mean_ms"]
             per_row = fetch / rc * 1000 if rc > 0 else 0
-            print(f"{rc:>6d}  {exe:>13.3f}  {fetch:>11.3f}  {total:>11.3f}  {per_row:>7.3f}µs")
+            print(
+                f"{rc:>6d}  {exe:>13.3f}  {fetch:>11.3f}  "
+                f"{total:>11.3f}  {per_row:>7.3f}µs"
+            )
 
     except Exception as e:
         original_error = e
         print(f"\n[ERROR] Benchmark failed: {e}", flush=True)
     finally:
-        # Ensure cleanup happens regardless of success or failure
+        # Ensure cleanup happens regardless of success or failure.
+        # Track cleanup separately from benchmark errors to preserve
+        # the original exception and enforce cleanup exit code.
+        # Issue #104: If CREATE succeeded but INSERT failed, table remains
+        # and must still be dropped. If cleanup fails while another error
+        # is active, preserve the primary error.
+        cleanup_succeeded = True
         cleanup_errors = []
+
         if bench_sweep_created and conn is not None:
             try:
                 teardown_table(conn)
             except Exception as cleanup_e:
+                cleanup_succeeded = False
                 cleanup_errors.append(str(cleanup_e))
+                print(
+                    f"[CLEANUP ERROR] teardown_table failed: {cleanup_e}",
+                    flush=True,
+                )
+
         if conn is not None:
             try:
                 conn.close()
             except Exception as close_e:
+                cleanup_succeeded = False
                 cleanup_errors.append(str(close_e))
+                print(
+                    f"[CLEANUP ERROR] connection close failed: {close_e}",
+                    flush=True,
+                )
 
-        # Report cleanup failures if any
-        if cleanup_errors:
-            for err in cleanup_errors:
-                print(f"[CLEANUP ERROR] {err}", flush=True)
+        # If cleanup failed, escalate that error even if benchmark succeeded.
+        # This ensures we exit non-zero and do not write false success report.
+        if not cleanup_succeeded:
+            if original_error is not None:
+                # Preserve original error but indicate cleanup also failed
+                raise RuntimeError(
+                    f"Benchmark raised {type(original_error).__name__}, "
+                    f"and cleanup also failed: {cleanup_errors[0]}"
+                ) from original_error
+            else:
+                # Cleanup failed during successful benchmark
+                raise RuntimeError(f"Cleanup failed: {cleanup_errors[0]}")
 
-        # Re-raise the original error after cleanup
+        # Re-raise original benchmark error after successful cleanup
         if original_error is not None:
             raise original_error
 
