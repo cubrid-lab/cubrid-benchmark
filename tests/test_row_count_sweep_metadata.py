@@ -33,7 +33,10 @@ class TestPycubridVersionDiscovery:
 
     def test_get_pycubrid_version_exception(self):
         """When accessing __version__ raises an exception, return 'unknown'."""
-        with patch("row_count_sweep.pycubrid", side_effect=Exception("import error")):
+        with patch("row_count_sweep.pycubrid") as mock_pycubrid:
+            type(mock_pycubrid).__version__ = PropertyMock(
+                side_effect=RuntimeError("version unavailable")
+            )
             assert _get_pycubrid_version() == "unknown"
 
 
@@ -54,9 +57,13 @@ class TestPythonVersionDiscovery:
 
     def test_get_python_version_contains_implementation(self):
         """Python version should start with the implementation name."""
-        result = _get_python_version()
-        with patch("row_count_sweep.platform.python_implementation", return_value="CPython"):
-            with patch("row_count_sweep.platform.python_version", return_value="3.12.8"):
+        with patch(
+            "row_count_sweep.platform.python_implementation",
+            return_value="CPython",
+        ):
+            with patch(
+                "row_count_sweep.platform.python_version", return_value="3.12.8"
+            ):
                 result = _get_python_version()
                 assert result == "CPython 3.12.8"
 
@@ -117,6 +124,76 @@ class TestMetadataIntegration:
                                     # Verify they are not hardcoded old values
                                     assert results["metadata"]["pycubrid_version"] != "0.5.0+16a8634"
                                     assert results["metadata"]["python_version"] != "CPython 3.12.8"
+
+                                finally:
+                                    sys.argv = old_argv
+
+
+    def test_metadata_json_includes_discovered_versions(self, tmp_path):
+        """Verify JSON output contains discovered versions, not hardcoded.
+
+        Issue #100: Verify that metadata fields contain discovered versions
+        from runtime detection, not hardcoded values.
+        """
+        with patch("row_count_sweep.Connection") as mock_conn_class:
+            with patch("row_count_sweep.setup_table"):
+                with patch(
+                    "row_count_sweep.bench_select_fetch",
+                    return_value={
+                        "execute": {"mean_ms": 1.0, "count": 10},
+                        "fetch": {"mean_ms": 2.0, "count": 10},
+                        "total": {"mean_ms": 3.0, "count": 10},
+                    },
+                ):
+                    with patch("row_count_sweep.teardown_table"):
+                        with patch(
+                            "row_count_sweep._get_pycubrid_version",
+                            return_value="unknown",
+                        ):
+                            with patch(
+                                "row_count_sweep._get_python_version",
+                                return_value="PyPy 3.10.0",
+                            ):
+                                mock_conn = MagicMock()
+                                mock_conn_class.return_value = mock_conn
+
+                                import sys
+
+                                old_argv = sys.argv
+                                try:
+                                    sys.argv = [
+                                        "row_count_sweep.py",
+                                        "--max-rows",
+                                        "100",
+                                        "--iterations",
+                                        "5",
+                                        "--warmup",
+                                        "1",
+                                        "--output",
+                                        str(tmp_path / "test_unknown.json"),
+                                    ]
+
+                                    from row_count_sweep import main
+
+                                    main()
+
+                                    output_file = tmp_path / "test_unknown.json"
+                                    assert output_file.exists()
+                                    with open(output_file) as f:
+                                        results = json.load(f)
+
+                                    # Verify discovered versions are used
+                                    assert (
+                                        results["metadata"]["pycubrid_version"]
+                                        == "unknown"
+                                    )
+                                    assert (
+                                        "PyPy" in results["metadata"]["python_version"]
+                                    )
+                                    assert (
+                                        "3.10.0"
+                                        in results["metadata"]["python_version"]
+                                    )
 
                                 finally:
                                     sys.argv = old_argv
