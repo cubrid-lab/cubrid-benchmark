@@ -320,6 +320,46 @@ class TestRequiredResults:
 
         assert check_required_results.main(["--lane", "pinned", "--dir", str(tmp_path)]) == 1
 
+    @pytest.mark.parametrize(
+        ("content", "diagnostic"),
+        [
+            (b'{"benchmarks": "not a list"}', "has 'benchmarks' of type str, not a list"),
+            (b'{"benchmarks": {"unexpected": 1}}', "has 'benchmarks' of type dict, not a list"),
+            (b'{"benchmarks": 1}', "has 'benchmarks' of type int, not a list"),
+            (b'{"benchmarks": []}', "has no benchmarks"),
+            (b'{"machine_info": {}}', "has no benchmarks"),
+            (b'{"benchmarks": null}', "has no benchmarks"),
+            (b'[{"name": "x"}]', "is a JSON list, not an object"),
+            (b'{"benchmarks": [', "is not valid JSON"),
+            (b'{"benchmarks": ["\xff"]}', "is not valid UTF-8"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        ("lane", "relative"),
+        [("pinned", "python_tier1_pycubrid.json"), ("full", "python_tier1.json")],
+    )
+    def test_measurement_without_a_benchmark_list_fails_with_a_diagnostic(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        lane: str,
+        relative: str,
+        content: bytes,
+        diagnostic: str,
+    ) -> None:
+        self._complete(tmp_path)
+        (tmp_path / relative).write_bytes(content)
+
+        assert check_required_results.main(["--lane", lane, "--dir", str(tmp_path)]) == 1
+        out = capsys.readouterr().out
+        assert f"::error::required result {diagnostic}" in out
+        assert relative in out
+
+    def test_full_lane_accepts_a_nonempty_benchmark_list(self, tmp_path: Path) -> None:
+        (tmp_path / "python_tier1.json").write_text('{"benchmarks": [{"name": "x"}]}')
+
+        assert check_required_results.main(["--lane", "full", "--dir", str(tmp_path)]) == 0
+
     def test_optional_failures_warn_without_failing(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
