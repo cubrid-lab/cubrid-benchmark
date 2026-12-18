@@ -18,7 +18,9 @@ platforms the unit is unknown and the value is reported as unavailable.
 Exit status: the command's own non-zero status is returned unchanged. When the command succeeds
 but does not write its result file (any earlier file is removed before the command starts), or
 writes one that is not valid UTF-8 JSON, the exit status is 2 and ``result_status``
-records which.
+records which. When ``--metrics-json`` names the same file as ``--result-json`` (including a
+relative/absolute alias or a link to it), the wrapper exits 2 before removing anything or
+starting the command, because writing the metrics would replace the raw benchmark result.
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ import sys
 from pathlib import Path
 
 EXIT_RESULT_MISSING = 2
+EXIT_USAGE = 2
 
 # ru_maxrss unit -> divisor to KiB
 RU_MAXRSS_UNITS = {"linux": ("KiB", 1), "darwin": ("bytes", 1024)}
@@ -70,6 +73,16 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Command to execute (prefix with '--').",
     )
     return parser.parse_args(argv)
+
+
+def _same_file(first: Path, second: Path) -> bool:
+    """True when two paths name one file: equal after resolution, or the same existing inode."""
+    if first.resolve() == second.resolve():
+        return True
+    try:
+        return first.samefile(second)
+    except OSError:  # either path does not exist yet, so they cannot share an inode
+        return False
 
 
 def _normalize_command(command: list[str]) -> list[str]:
@@ -117,6 +130,14 @@ def main(argv: list[str] | None = None) -> int:
     metrics_path = (
         Path(args.metrics_json) if args.metrics_json else result_path.with_suffix(".metrics.json")
     )
+
+    if _same_file(result_path, metrics_path):
+        sys.stderr.write(
+            f"ERROR: --metrics-json {str(metrics_path)!r} is the same file as --result-json "
+            f"{str(result_path)!r}; writing the metrics would replace the raw benchmark result. "
+            "Choose a different --metrics-json path.\n"
+        )
+        return EXIT_USAGE
 
     # The command must write the result now: a stale file from an earlier run is not its output.
     result_path.unlink(missing_ok=True)
