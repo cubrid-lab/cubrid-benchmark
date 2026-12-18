@@ -131,8 +131,10 @@ def _parse_run_yaml(path: Path) -> dict[str, object]:
 
         _, current, parent_path, seen = stack[-1]
         name = key
+        key_indent = indent
         if stripped.startswith("- "):
             # A list item starts a new scope, so its keys may repeat those of other items.
+            key_indent = indent + len(stripped) - len(stripped[1:].lstrip())
             seen = {}
             stack.append((indent, current, parent_path, seen))
             name = key[2:].strip()
@@ -147,12 +149,12 @@ def _parse_run_yaml(path: Path) -> dict[str, object]:
         if not value:
             child: dict[str, object] = {}
             current[key] = child
-            stack.append((indent, child, dotted, {}))
+            stack.append((key_indent, child, dotted, {}))
             continue
 
         scalar = _strip_comment(value)
         if _BLOCK_SCALAR.fullmatch(scalar):
-            block_indent = indent
+            block_indent = key_indent
         current[key] = _parse_scalar(scalar)
 
     return root
