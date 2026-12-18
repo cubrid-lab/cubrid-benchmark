@@ -692,6 +692,20 @@ class TestDuplicateKeys:
             meta["comparison_identity"]
         )
 
+    def test_list_item_child_mapping_and_block_scalar_use_key_column(self, tmp_path: Path) -> None:
+        valid = tmp_path / "valid.yaml"
+        valid.write_text(
+            "items:\n  - meta:\n      id: 1\n    id: 2\n  - notes: >\n      text\n    name: x\n",
+            encoding="utf-8",
+        )
+        parsed = compare_runs._parse_run_yaml(valid)
+        assert parsed == {"items": {"- meta": {"id": 1}, "id": 2, "- notes": ">", "name": "x"}}
+
+        dup = tmp_path / "dup.yaml"
+        dup.write_text("items:\n  - a:\n    a: 2\n", encoding="utf-8")
+        with pytest.raises(ValueError, match="duplicate key 'items.a'"):
+            compare_runs._parse_run_yaml(dup)
+
     def test_every_committed_run_yaml_still_parses(self) -> None:
         paths = sorted((ROOT / "experiments").rglob("run.yaml"))
 
