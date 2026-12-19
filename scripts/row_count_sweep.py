@@ -4,10 +4,12 @@
 import argparse
 import json
 import math
+import platform
 import statistics
 import time
 from pathlib import Path
 
+import pycubrid
 from pycubrid.connection import Connection
 
 
@@ -105,6 +107,21 @@ def bench_select_fetch(conn: Connection, row_count: int, iterations: int, warmup
     }
 
 
+def _get_pycubrid_version() -> str:
+    """Get the pycubrid version string, or 'unknown' if unavailable."""
+    try:
+        return getattr(pycubrid, "__version__", "unknown")
+    except Exception:
+        return "unknown"
+
+
+def _get_python_version() -> str:
+    """Get the Python interpreter version string (e.g. 'CPython 3.12.8')."""
+    impl = platform.python_implementation()
+    version = platform.python_version()
+    return f"{impl} {version}"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Row-count sweep benchmark")
     parser.add_argument("--host", default="localhost")
@@ -128,8 +145,8 @@ def main() -> None:
     results: dict = {
         "metadata": {
             "tool": "row_count_sweep.py",
-            "pycubrid_version": "0.5.0+16a8634",
-            "python_version": "CPython 3.12.8",
+            "pycubrid_version": _get_pycubrid_version(),
+            "python_version": _get_python_version(),
             "iterations": args.iterations,
             "warmup": args.warmup,
             "timer": "time.perf_counter_ns()",
