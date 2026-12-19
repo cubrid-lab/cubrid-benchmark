@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import resource
 import subprocess
 import sys
@@ -75,17 +76,47 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def _link_key(path: Path) -> Path:
+    """The path with its directory resolved and its last component kept, links included."""
+    try:
+        return path.parent.resolve() / path.name
+    except (OSError, RuntimeError):
+        return path.absolute()
+
+
+def _link_chain_reaches(start: Path, target: Path, max_links: int = 40) -> bool:
+    """True when following ``start``'s links one at a time reaches ``target``.
+
+    This also works when the links form a loop, where ``resolve()`` and ``samefile()`` fail.
+    """
+    goal = _link_key(target)
+    current = _link_key(start)
+    for _ in range(max_links):
+        if current == goal:
+            return True
+        if not current.is_symlink():
+            return False
+        try:
+            current = _link_key(current.parent / os.readlink(current))
+        except OSError:
+            return False
+    return False
+
+
 def _same_file(first: Path, second: Path) -> bool:
-    """True when two paths name one file: equal as written, equal after resolution, or the
-    same existing inode."""
+    """True when two paths name one file: equal as written, one links to the other, equal
+    after resolution, or the same existing inode."""
     if first.absolute() == second.absolute():
+        return True
+    if _link_chain_reaches(first, second) or _link_chain_reaches(second, first):
         return True
     try:
         if first.resolve() == second.resolve():
             return True
     except (OSError, RuntimeError):
-        # A symlink loop (RuntimeError before Python 3.13) cannot be resolved. It is not a
-        # reason to stop: the stale result is removed below and the command writes a new one.
+        # A symlink loop (RuntimeError before Python 3.13) cannot be resolved. A loop through
+        # the other path was caught above, so a stale result that only loops to itself is
+        # removed below and the command writes a new one.
         pass
     try:
         return first.samefile(second)
@@ -139,22 +170,16 @@ def main(argv: list[str] | None = None) -> int:
         Path(args.metrics_json) if args.metrics_json else result_path.with_suffix(".metrics.json")
     )
 
-    aliased = (
-        f"ERROR: --metrics-json {str(metrics_path)!r} is the same file as --result-json "
-        f"{str(result_path)!r}; writing the metrics would replace the raw benchmark result. "
-        "Choose a different --metrics-json path.\n"
-    )
     if _same_file(result_path, metrics_path):
-        sys.stderr.write(aliased)
+        sys.stderr.write(
+            f"ERROR: --metrics-json {str(metrics_path)!r} is the same file as --result-json "
+            f"{str(result_path)!r}; writing the metrics would replace the raw benchmark result. "
+            "Choose a different --metrics-json path.\n"
+        )
         return EXIT_USAGE
 
     # The command must write the result now: a stale file from an earlier run is not its output.
     result_path.unlink(missing_ok=True)
-    # Check again: a stale result that was a symlink loop could not be resolved above, and a
-    # metrics symlink into that loop now points at the path the command will write.
-    if _same_file(result_path, metrics_path):
-        sys.stderr.write(aliased)
-        return EXIT_USAGE
     usage_before = resource.getrusage(resource.RUSAGE_CHILDREN)
     completed = subprocess.run(command, check=False)
     usage_after = resource.getrusage(resource.RUSAGE_CHILDREN)

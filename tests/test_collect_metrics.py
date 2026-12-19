@@ -5,6 +5,7 @@ from __future__ import annotations
 import errno
 import importlib
 import json
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -233,9 +234,9 @@ def test_metrics_symlink_into_a_result_loop_is_rejected(
     capsys: pytest.CaptureFixture[str],
     resolve: str,
 ) -> None:
-    # result.json and metrics.json link to each other. Once the stale result link is removed,
-    # metrics.json points at the path the command writes, so writing the metrics would
-    # replace the new result.
+    # result.json and metrics.json link to each other. Once the stale result link was removed,
+    # metrics.json would point at the path the command writes, and writing the metrics would
+    # replace the new result. The wrapper refuses before it removes either link.
     result_path = tmp_path / "result.json"
     metrics_path = tmp_path / "metrics.json"
     result_path.symlink_to(metrics_path)
@@ -254,6 +255,8 @@ def test_metrics_symlink_into_a_result_loop_is_rejected(
 
     assert rc == 2
     assert "same file as --result-json" in capsys.readouterr().err
+    assert os.readlink(result_path) == str(metrics_path)
+    assert os.readlink(metrics_path) == str(result_path)
 
 
 def test_default_metrics_path_stays_distinct_from_the_result(
