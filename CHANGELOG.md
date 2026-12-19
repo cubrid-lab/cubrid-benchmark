@@ -96,6 +96,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   decision, not a claim about MySQL or PyMySQL performance.
 
 ### Fixed
+- The required-result gate (`scripts/check_required_results.py`) now requires a nonempty
+  `benchmarks` list in a pytest-benchmark result. A string or object under `benchmarks`, a
+  top-level JSON list, invalid JSON and invalid UTF-8 now fail the gate with a diagnostic that
+  names the file, instead of passing or raising an uncaught exception.
 - `scripts/collect_metrics.py` now exits 2 before removing any file or starting the command
   when `--metrics-json` names the same file as `--result-json` (also through a relative/absolute
   alias or a link). Previously the metrics wrapper replaced the raw benchmark result and the
