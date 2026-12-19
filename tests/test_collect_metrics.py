@@ -226,6 +226,13 @@ def test_real_child_peak_matches_the_childs_own_reading(tmp_path: Path) -> None:
     memory = payload["metrics"]["memory"]
     _, divisor = collect_metrics.RU_MAXRSS_UNITS[sys.platform]
 
+    child_own_kb = payload["result"]["self"] // divisor
+
     assert completed.returncode == 0
-    assert memory["child_peak_rss_kb"] == payload["result"]["self"] // divisor
+    # The child reads its own peak before it writes the result file and shuts down, and both
+    # steps can raise the peak by a few hundred KiB. The wrapper sees the peak of the child's
+    # whole life, so it may be slightly higher than the child's own reading, never lower. A
+    # 1 MiB margin still catches a wrong unit (bytes vs KiB) or the wrapper's own process,
+    # because the child holds a 32 MiB block that the wrapper never allocates.
+    assert child_own_kb <= memory["child_peak_rss_kb"] <= child_own_kb + 1024
     assert memory["child_peak_rss_kb"] >= 32 * 1024
