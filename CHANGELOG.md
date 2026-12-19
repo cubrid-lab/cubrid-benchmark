@@ -100,6 +100,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   `benchmarks` list in a pytest-benchmark result. A string or object under `benchmarks`, a
   top-level JSON list, invalid JSON and invalid UTF-8 now fail the gate with a diagnostic that
   names the file, instead of passing or raising an uncaught exception.
+- `scripts/collect_metrics.py` now exits 2 before removing any file or starting the command
+  when `--metrics-json` names the same file as `--result-json` (also through a relative/absolute
+  alias or a link). Previously the metrics wrapper replaced the raw benchmark result and the
+  wrapper reported success. Paths that link to each other in a loop are refused too, and a
+  stale result that only links to itself is still removed before the command runs.
 - An explicit `arm: null` (or empty `arm`) in `run.yaml` is now rejected as not comparable, and
   such a run is never selected as a baseline. Only a run without an `arm` key falls back to its
   `role` (`compare_runs.run_arm()`). Every stored run resolves to the same arm as before.
