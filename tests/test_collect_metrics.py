@@ -259,6 +259,39 @@ def test_metrics_symlink_into_a_result_loop_is_rejected(
     assert os.readlink(metrics_path) == str(result_path)
 
 
+@pytest.mark.parametrize("hops", [39, 40, 41, 60])
+def test_long_link_chain_into_the_result_is_rejected(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    hops: int,
+) -> None:
+    # metrics.json reaches result.json through a chain of links, and result.json links back
+    # to metrics.json, so resolve() and samefile() cannot tell. The walk compares every hop
+    # with the result path and has no fixed hop limit, so a long chain is still refused.
+    result_path = tmp_path / "result.json"
+    metrics_path = tmp_path / "metrics.json"
+    links = [tmp_path / f"link-{i}" for i in range(hops - 1)]
+    chain = [metrics_path, *links, result_path]
+    for here, there in zip(chain, chain[1:]):
+        here.symlink_to(there)
+    result_path.symlink_to(metrics_path)
+    assert collect_metrics._link_chain_reaches(metrics_path, result_path)
+
+    def must_not_run(cmd: list[str], check: bool) -> SimpleNamespace:
+        raise AssertionError("the benchmark command must not start")
+
+    monkeypatch.setattr(collect_metrics.subprocess, "run", must_not_run)
+
+    rc = collect_metrics.main(
+        ["--result-json", str(result_path), "--metrics-json", str(metrics_path), "--", "true"]
+    )
+
+    assert rc == 2
+    assert "same file as --result-json" in capsys.readouterr().err
+    assert result_path.is_symlink()
+
+
 def test_default_metrics_path_stays_distinct_from_the_result(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

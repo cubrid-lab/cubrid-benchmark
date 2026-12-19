@@ -84,16 +84,20 @@ def _link_key(path: Path) -> Path:
         return path.absolute()
 
 
-def _link_chain_reaches(start: Path, target: Path, max_links: int = 40) -> bool:
+def _link_chain_reaches(start: Path, target: Path) -> bool:
     """True when following ``start``'s links one at a time reaches ``target``.
 
-    This also works when the links form a loop, where ``resolve()`` and ``samefile()`` fail.
+    Every hop is compared with ``target``, and the walk stops at the first path it has
+    already seen, so it also works when the links form a loop, where ``resolve()`` and
+    ``samefile()`` fail, and it has no fixed limit on the chain's length.
     """
     goal = _link_key(target)
     current = _link_key(start)
-    for _ in range(max_links):
+    seen: set[Path] = set()
+    while current not in seen:
         if current == goal:
             return True
+        seen.add(current)
         if not current.is_symlink():
             return False
         try:
