@@ -76,9 +76,17 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def _same_file(first: Path, second: Path) -> bool:
-    """True when two paths name one file: equal after resolution, or the same existing inode."""
-    if first.resolve() == second.resolve():
+    """True when two paths name one file: equal as written, equal after resolution, or the
+    same existing inode."""
+    if first.absolute() == second.absolute():
         return True
+    try:
+        if first.resolve() == second.resolve():
+            return True
+    except (OSError, RuntimeError):
+        # A symlink loop (RuntimeError before Python 3.13) cannot be resolved. It is not a
+        # reason to stop: the stale result is removed below and the command writes a new one.
+        pass
     try:
         return first.samefile(second)
     except OSError:  # either path does not exist yet, so they cannot share an inode
@@ -131,16 +139,22 @@ def main(argv: list[str] | None = None) -> int:
         Path(args.metrics_json) if args.metrics_json else result_path.with_suffix(".metrics.json")
     )
 
+    aliased = (
+        f"ERROR: --metrics-json {str(metrics_path)!r} is the same file as --result-json "
+        f"{str(result_path)!r}; writing the metrics would replace the raw benchmark result. "
+        "Choose a different --metrics-json path.\n"
+    )
     if _same_file(result_path, metrics_path):
-        sys.stderr.write(
-            f"ERROR: --metrics-json {str(metrics_path)!r} is the same file as --result-json "
-            f"{str(result_path)!r}; writing the metrics would replace the raw benchmark result. "
-            "Choose a different --metrics-json path.\n"
-        )
+        sys.stderr.write(aliased)
         return EXIT_USAGE
 
     # The command must write the result now: a stale file from an earlier run is not its output.
     result_path.unlink(missing_ok=True)
+    # Check again: a stale result that was a symlink loop could not be resolved above, and a
+    # metrics symlink into that loop now points at the path the command will write.
+    if _same_file(result_path, metrics_path):
+        sys.stderr.write(aliased)
+        return EXIT_USAGE
     usage_before = resource.getrusage(resource.RUSAGE_CHILDREN)
     completed = subprocess.run(command, check=False)
     usage_after = resource.getrusage(resource.RUSAGE_CHILDREN)

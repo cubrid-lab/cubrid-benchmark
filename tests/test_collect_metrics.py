@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import importlib
 import json
 import sys
@@ -178,6 +179,81 @@ def test_aliased_metrics_path_is_rejected_before_the_command_runs(
     err = capsys.readouterr().err
     assert "--metrics-json" in err
     assert "same file as --result-json" in err
+
+
+def _resolve_raising_on_loops(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make Path.resolve raise RuntimeError on a symlink loop, as Python 3.11 and 3.12 do."""
+    original = Path.resolve
+
+    def resolve(self: Path, strict: bool = False) -> Path:
+        try:
+            return original(self, strict=True)
+        except OSError as exc:
+            if exc.errno == errno.ELOOP:
+                raise RuntimeError(f"Symlink loop from {str(self)!r}") from exc
+        return original(self, strict=strict)
+
+    monkeypatch.setattr(Path, "resolve", resolve)
+
+
+@pytest.mark.parametrize("resolve", ["this_python", "raises_like_3_11"])
+def test_self_referential_stale_result_is_removed_and_the_command_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, resolve: str
+) -> None:
+    # A stale result.json that links to itself cannot be resolved, but the metrics path is a
+    # different file, so the stale link is removed and the command writes a fresh result.
+    result_path = tmp_path / "result.json"
+    result_path.symlink_to(result_path)
+    if resolve == "raises_like_3_11":
+        _resolve_raising_on_loops(monkeypatch)
+
+    def fake_run(cmd: list[str], check: bool) -> SimpleNamespace:
+        result_path.write_text('{"benchmarks": []}', encoding="utf-8")
+        return SimpleNamespace(returncode=0)
+
+    readings = iter([SimpleNamespace(ru_maxrss=0), SimpleNamespace(ru_maxrss=100)])
+    monkeypatch.setattr(collect_metrics.resource, "getrusage", lambda who: next(readings))
+    monkeypatch.setattr(collect_metrics.subprocess, "run", fake_run)
+    monkeypatch.setattr(collect_metrics.sys, "platform", "linux")
+    metrics_path = tmp_path / "metrics.json"
+
+    rc = collect_metrics.main(
+        ["--result-json", str(result_path), "--metrics-json", str(metrics_path), "--", "true"]
+    )
+
+    assert rc == 0
+    assert not result_path.is_symlink()
+    assert json.loads(metrics_path.read_text(encoding="utf-8"))["result_status"] == "ok"
+
+
+@pytest.mark.parametrize("resolve", ["this_python", "raises_like_3_11"])
+def test_metrics_symlink_into_a_result_loop_is_rejected(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    resolve: str,
+) -> None:
+    # result.json and metrics.json link to each other. Once the stale result link is removed,
+    # metrics.json points at the path the command writes, so writing the metrics would
+    # replace the new result.
+    result_path = tmp_path / "result.json"
+    metrics_path = tmp_path / "metrics.json"
+    result_path.symlink_to(metrics_path)
+    metrics_path.symlink_to(result_path)
+    if resolve == "raises_like_3_11":
+        _resolve_raising_on_loops(monkeypatch)
+
+    def must_not_run(cmd: list[str], check: bool) -> SimpleNamespace:
+        raise AssertionError("the benchmark command must not start")
+
+    monkeypatch.setattr(collect_metrics.subprocess, "run", must_not_run)
+
+    rc = collect_metrics.main(
+        ["--result-json", str(result_path), "--metrics-json", str(metrics_path), "--", "true"]
+    )
+
+    assert rc == 2
+    assert "same file as --result-json" in capsys.readouterr().err
 
 
 def test_default_metrics_path_stays_distinct_from_the_result(
