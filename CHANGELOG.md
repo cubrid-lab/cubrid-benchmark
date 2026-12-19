@@ -96,6 +96,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   decision, not a claim about MySQL or PyMySQL performance.
 
 ### Fixed
+- `scripts/wait_for_cubrid.py` now rejects a `--timeout` or `--interval` that is not a finite
+  number of seconds greater than zero (exit 2), instead of looping forever on an infinite
+  timeout or raising from `time.sleep` on a negative interval. A retry sleep is capped by the
+  time left before the deadline, and no new connection attempt starts after it.
 - The required-result gate (`scripts/check_required_results.py`) now requires a nonempty
   `benchmarks` list in a pytest-benchmark result. A string or object under `benchmarks`, a
   top-level JSON list, invalid JSON and invalid UTF-8 now fail the gate with a diagnostic that
