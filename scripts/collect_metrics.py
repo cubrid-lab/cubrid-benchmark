@@ -18,19 +18,23 @@ platforms the unit is unknown and the value is reported as unavailable.
 Exit status: the command's own non-zero status is returned unchanged. When the command succeeds
 but does not write its result file (any earlier file is removed before the command starts), or
 writes one that is not valid UTF-8 JSON, the exit status is 2 and ``result_status``
-records which.
+records which. When ``--metrics-json`` names the same file as ``--result-json`` (including a
+relative/absolute alias or a link to it), the wrapper exits 2 before removing anything or
+starting the command, because writing the metrics would replace the raw benchmark result.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import resource
 import subprocess
 import sys
 from pathlib import Path
 
 EXIT_RESULT_MISSING = 2
+EXIT_USAGE = 2
 
 # ru_maxrss unit -> divisor to KiB
 RU_MAXRSS_UNITS = {"linux": ("KiB", 1), "darwin": ("bytes", 1024)}
@@ -70,6 +74,58 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Command to execute (prefix with '--').",
     )
     return parser.parse_args(argv)
+
+
+def _link_key(path: Path) -> Path:
+    """The path with its directory resolved and its last component kept, links included."""
+    try:
+        return path.parent.resolve() / path.name
+    except (OSError, RuntimeError):
+        return path.absolute()
+
+
+def _link_chain_reaches(start: Path, target: Path) -> bool:
+    """True when following ``start``'s links one at a time reaches ``target``.
+
+    Every hop is compared with ``target``, and the walk stops at the first path it has
+    already seen, so it also works when the links form a loop, where ``resolve()`` and
+    ``samefile()`` fail, and it has no fixed limit on the chain's length.
+    """
+    goal = _link_key(target)
+    current = _link_key(start)
+    seen: set[Path] = set()
+    while current not in seen:
+        if current == goal:
+            return True
+        seen.add(current)
+        if not current.is_symlink():
+            return False
+        try:
+            current = _link_key(current.parent / os.readlink(current))
+        except OSError:
+            return False
+    return False
+
+
+def _same_file(first: Path, second: Path) -> bool:
+    """True when two paths name one file: equal as written, one links to the other, equal
+    after resolution, or the same existing inode."""
+    if first.absolute() == second.absolute():
+        return True
+    if _link_chain_reaches(first, second) or _link_chain_reaches(second, first):
+        return True
+    try:
+        if first.resolve() == second.resolve():
+            return True
+    except (OSError, RuntimeError):
+        # A symlink loop (RuntimeError before Python 3.13) cannot be resolved. A loop through
+        # the other path was caught above, so a stale result that only loops to itself is
+        # removed below and the command writes a new one.
+        pass
+    try:
+        return first.samefile(second)
+    except OSError:  # either path does not exist yet, so they cannot share an inode
+        return False
 
 
 def _normalize_command(command: list[str]) -> list[str]:
@@ -117,6 +173,14 @@ def main(argv: list[str] | None = None) -> int:
     metrics_path = (
         Path(args.metrics_json) if args.metrics_json else result_path.with_suffix(".metrics.json")
     )
+
+    if _same_file(result_path, metrics_path):
+        sys.stderr.write(
+            f"ERROR: --metrics-json {str(metrics_path)!r} is the same file as --result-json "
+            f"{str(result_path)!r}; writing the metrics would replace the raw benchmark result. "
+            "Choose a different --metrics-json path.\n"
+        )
+        return EXIT_USAGE
 
     # The command must write the result now: a stale file from an earlier run is not its output.
     result_path.unlink(missing_ok=True)
