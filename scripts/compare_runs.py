@@ -146,13 +146,13 @@ def _parse_run_yaml(path: Path) -> dict[str, object]:
             )
         seen[name] = line_number
 
-        if not value:
+        scalar = _strip_comment(value)
+        if not scalar:
             child: dict[str, object] = {}
             current[key] = child
             stack.append((key_indent, child, dotted, {}))
             continue
 
-        scalar = _strip_comment(value)
         if _BLOCK_SCALAR.fullmatch(scalar):
             block_indent = key_indent
         current[key] = _parse_scalar(scalar)

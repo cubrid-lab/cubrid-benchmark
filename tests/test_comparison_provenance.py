@@ -706,6 +706,23 @@ class TestDuplicateKeys:
         with pytest.raises(ValueError, match="duplicate key 'items.a'"):
             compare_runs._parse_run_yaml(dup)
 
+    def test_mapping_headers_with_inline_comments_keep_separate_scopes(
+        self, tmp_path: Path
+    ) -> None:
+        path = tmp_path / "run.yaml"
+        path.write_text(
+            "comparison_identity:  # primary\n  python: 3.12\n"
+            "other:  # secondary\n  python: 3.11\n",
+            encoding="utf-8",
+        )
+
+        parsed = compare_runs._parse_run_yaml(path)
+
+        assert parsed == {
+            "comparison_identity": {"python": 3.12},
+            "other": {"python": 3.11},
+        }
+
     def test_every_committed_run_yaml_still_parses(self) -> None:
         paths = sorted((ROOT / "experiments").rglob("run.yaml"))
 
