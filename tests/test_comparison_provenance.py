@@ -723,6 +723,64 @@ class TestDuplicateKeys:
             "other": {"python": 3.11},
         }
 
+    def test_empty_commented_comparison_identity_stays_empty_string_for_legacy_match(
+        self, tmp_path: Path
+    ) -> None:
+        legacy = tmp_path / "legacy.yaml"
+        legacy.write_text(
+            "role: baseline\narm: baseline\ncomparison_identity: # not measured\n"
+            "comparable_group: shared-group\n",
+            encoding="utf-8",
+        )
+        parsed = compare_runs._parse_run_yaml(legacy)
+        assert parsed["comparison_identity"] == ""
+
+        candidate = {
+            "role": "candidate",
+            "arm": "candidate",
+            "comparison_identity": "",
+            "comparable_group": "shared-group",
+        }
+        problems, basis = compare_runs._comparability_problems(parsed, candidate, allow_legacy=True)
+        assert problems == []
+        assert basis == "legacy comparable_group string (operator-asserted, no measured identity)"
+
+    def test_select_baselines_skips_malformed_historical_run_with_diagnostic(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        experiment = tmp_path / "exp"
+        baseline = _write_run(
+            experiment / "runs" / "2026-01-01_baseline",
+            role="baseline",
+            identity=_identity(),
+            ops=OPS,
+        )
+        malformed = _write_run(
+            experiment / "runs" / "2026-01-02_broken",
+            role="baseline",
+            identity=_identity(),
+            ops=OPS,
+        )
+        bad_yaml = malformed / "run.yaml"
+        bad_yaml.write_text(
+            _insert_after(bad_yaml.read_text(), "arm: baseline", "arm: baseline"),
+            encoding="utf-8",
+        )
+        candidate = _write_run(
+            tmp_path / "candidate",
+            role="candidate",
+            identity=_identity(),
+            ops=OPS,
+        )
+
+        selected, reason = run_provenance.select_baselines(candidate, [experiment])
+
+        assert selected == [baseline]
+        assert reason == "compatible baseline found"
+        stderr = capsys.readouterr().err
+        assert "warning: skipping invalid historical run.yaml:" in stderr
+        assert str(bad_yaml) in stderr
+
     def test_every_committed_run_yaml_still_parses(self) -> None:
         paths = sorted((ROOT / "experiments").rglob("run.yaml"))
 

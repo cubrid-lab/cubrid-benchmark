@@ -95,6 +95,15 @@ def _strip_comment(value: str) -> str:
 _BLOCK_SCALAR = re.compile(r"[|>][-+0-9]*")
 
 
+def _has_indented_child(lines: list[str], start_index: int, parent_indent: int) -> bool:
+    for raw_line in lines[start_index:]:
+        line = raw_line.rstrip()
+        if not line or line.lstrip().startswith("#"):
+            continue
+        return (len(line) - len(line.lstrip(" "))) > parent_indent
+    return False
+
+
 def _parse_run_yaml(path: Path) -> dict[str, object]:
     """Parse the run.yaml subset written by ``run_provenance.py`` and the run templates.
 
@@ -108,8 +117,9 @@ def _parse_run_yaml(path: Path) -> dict[str, object]:
     # (indent, mapping, dotted key path, line on which each key of this scope was first set)
     stack: list[tuple[int, dict[str, object], str, dict[str, int]]] = [(-1, root, "", {})]
     block_indent: int | None = None
+    lines = path.read_text(encoding="utf-8").splitlines()
 
-    for line_number, raw_line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    for line_number, raw_line in enumerate(lines, 1):
         line = raw_line.rstrip()
         indent = len(line) - len(line.lstrip(" "))
         if block_indent is not None:
@@ -147,7 +157,7 @@ def _parse_run_yaml(path: Path) -> dict[str, object]:
         seen[name] = line_number
 
         scalar = _strip_comment(value)
-        if not scalar:
+        if not scalar and (not value or _has_indented_child(lines, line_number, key_indent)):
             child: dict[str, object] = {}
             current[key] = child
             stack.append((key_indent, child, dotted, {}))
