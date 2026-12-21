@@ -781,6 +781,33 @@ class TestDuplicateKeys:
         assert "warning: skipping invalid historical run.yaml:" in stderr
         assert str(bad_yaml) in stderr
 
+    @pytest.mark.parametrize(
+        ("anchor", "extra", "key"),
+        [
+            ("arm: baseline", "arm : candidate", "arm"),
+            ("  python:", '  python : "CPython 3.11.9"', "comparison_identity.python"),
+        ],
+    )
+    def test_duplicate_keys_with_whitespace_before_colon_are_rejected(
+        self, tmp_path: Path, anchor: str, extra: str, key: str
+    ) -> None:
+        run = _write_run(tmp_path / "b", role="baseline", identity=_identity(), ops=OPS)
+        path = run / "run.yaml"
+        path.write_text(_insert_after(path.read_text(), anchor, extra), encoding="utf-8")
+
+        with pytest.raises(ValueError, match=f"duplicate key {key!r}"):
+            compare_runs._parse_run_yaml(path)
+
+    def test_standalone_list_markers_isolate_item_scopes(self, tmp_path: Path) -> None:
+        valid = tmp_path / "valid.yaml"
+        valid.write_text("items:\n  -\n    name: a\n  -\n    name: b\n", encoding="utf-8")
+        assert compare_runs._parse_run_yaml(valid) == {"items": {"name": "b"}}
+
+        dup = tmp_path / "dup.yaml"
+        dup.write_text("items:\n  -\n    name: a\n    name: b\n", encoding="utf-8")
+        with pytest.raises(ValueError, match="duplicate key 'items.name'"):
+            compare_runs._parse_run_yaml(dup)
+
     def test_every_committed_run_yaml_still_parses(self) -> None:
         paths = sorted((ROOT / "experiments").rglob("run.yaml"))
 

@@ -130,16 +130,23 @@ def _parse_run_yaml(path: Path) -> dict[str, object]:
             continue
 
         stripped = line.strip()
+        if stripped == "-":
+            while stack and indent <= stack[-1][0]:
+                stack.pop()
+            _, current, parent_path, _ = stack[-1]
+            stack.append((indent, current, parent_path, {}))
+            continue
         if ":" not in stripped:
             continue
 
-        key, raw_value = stripped.split(":", 1)
+        raw_key, raw_value = stripped.split(":", 1)
         value = raw_value.strip()
 
         while stack and indent <= stack[-1][0]:
             stack.pop()
 
         _, current, parent_path, seen = stack[-1]
+        key = raw_key.strip()
         name = key
         key_indent = indent
         if stripped.startswith("- "):
@@ -148,6 +155,7 @@ def _parse_run_yaml(path: Path) -> dict[str, object]:
             seen = {}
             stack.append((indent, current, parent_path, seen))
             name = key[2:].strip()
+            key = f"- {name}"
         dotted = f"{parent_path}.{name}" if parent_path else name
         if name in seen:
             raise ValueError(
