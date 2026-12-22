@@ -117,6 +117,12 @@ def main() -> None:
     parser.add_argument("--max-rows", type=int, default=10_000)
     parser.add_argument("--output", type=str, default="sweep.json")
     args = parser.parse_args()
+    if args.iterations <= 0:
+        parser.error("--iterations must be greater than 0")
+    if args.warmup < 0:
+        parser.error("--warmup must be 0 or greater")
+    if args.max_rows < ROW_COUNTS[0]:
+        parser.error(f"--max-rows must be at least {ROW_COUNTS[0]}")
 
     conn = Connection(host=args.host, port=args.port, database=args.db,
                       user=args.user, password=args.password)
