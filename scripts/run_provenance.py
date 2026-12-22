@@ -332,7 +332,11 @@ def select_baselines(candidate_dir: Path, search_roots: list[Path]) -> tuple[lis
     matches: list[tuple[str, Path]] = []
     for root in search_roots:
         for run_yaml in sorted(root.glob("runs/*/run.yaml")):
-            meta = _parse_run_yaml(run_yaml)
+            try:
+                meta = _parse_run_yaml(run_yaml)
+            except ValueError as exc:
+                sys.stderr.write(f"warning: skipping invalid historical run.yaml: {exc}\n")
+                continue
             if run_yaml.parent.resolve() == candidate_path:
                 continue
             if arm_problems(meta, "baseline") or run_arm(meta) != "baseline":
