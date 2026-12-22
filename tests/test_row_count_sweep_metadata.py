@@ -5,13 +5,14 @@ and Python interpreter versions without opening a database connection.
 """
 
 import json
-from pathlib import Path
-from unittest.mock import MagicMock, patch
-
-import pytest
 
 # Import the functions we're testing
 import sys
+from pathlib import Path
+from unittest.mock import MagicMock, PropertyMock, patch
+
+import pytest
+
 sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
 from row_count_sweep import _get_pycubrid_version, _get_python_version
 
@@ -61,9 +62,7 @@ class TestPythonVersionDiscovery:
             "row_count_sweep.platform.python_implementation",
             return_value="CPython",
         ):
-            with patch(
-                "row_count_sweep.platform.python_version", return_value="3.12.8"
-            ):
+            with patch("row_count_sweep.platform.python_version", return_value="3.12.8"):
                 result = _get_python_version()
                 assert result == "CPython 3.12.8"
 
@@ -85,8 +84,12 @@ class TestMetadataIntegration:
             with patch("row_count_sweep.setup_table"):
                 with patch("row_count_sweep.bench_select_fetch") as mock_bench:
                     with patch("row_count_sweep.teardown_table"):
-                        with patch("row_count_sweep._get_pycubrid_version", return_value="0.5.5+test"):
-                            with patch("row_count_sweep._get_python_version", return_value="CPython 3.14.0"):
+                        with patch(
+                            "row_count_sweep._get_pycubrid_version", return_value="0.5.5+test"
+                        ):
+                            with patch(
+                                "row_count_sweep._get_python_version", return_value="CPython 3.14.0"
+                            ):
                                 # Mock the connection and bench result
                                 mock_conn = MagicMock()
                                 mock_conn_class.return_value = mock_conn
@@ -98,18 +101,24 @@ class TestMetadataIntegration:
 
                                 # Run main with mocked args
                                 import sys
+
                                 old_argv = sys.argv
                                 try:
                                     sys.argv = [
                                         "row_count_sweep.py",
-                                        "--max-rows", "100",
-                                        "--iterations", "5",
-                                        "--warmup", "1",
-                                        "--output", str(tmp_path / "test_output.json"),
+                                        "--max-rows",
+                                        "100",
+                                        "--iterations",
+                                        "5",
+                                        "--warmup",
+                                        "1",
+                                        "--output",
+                                        str(tmp_path / "test_output.json"),
                                     ]
 
                                     # Import and call main
                                     from row_count_sweep import main
+
                                     main()
 
                                     # Read and verify the output
@@ -122,12 +131,13 @@ class TestMetadataIntegration:
                                     assert results["metadata"]["pycubrid_version"] == "0.5.5+test"
                                     assert results["metadata"]["python_version"] == "CPython 3.14.0"
                                     # Verify they are not hardcoded old values
-                                    assert results["metadata"]["pycubrid_version"] != "0.5.0+16a8634"
+                                    assert (
+                                        results["metadata"]["pycubrid_version"] != "0.5.0+16a8634"
+                                    )
                                     assert results["metadata"]["python_version"] != "CPython 3.12.8"
 
                                 finally:
                                     sys.argv = old_argv
-
 
     def test_metadata_json_includes_discovered_versions(self, tmp_path):
         """Verify JSON output contains discovered versions, not hardcoded.
@@ -183,17 +193,9 @@ class TestMetadataIntegration:
                                         results = json.load(f)
 
                                     # Verify discovered versions are used
-                                    assert (
-                                        results["metadata"]["pycubrid_version"]
-                                        == "unknown"
-                                    )
-                                    assert (
-                                        "PyPy" in results["metadata"]["python_version"]
-                                    )
-                                    assert (
-                                        "3.10.0"
-                                        in results["metadata"]["python_version"]
-                                    )
+                                    assert results["metadata"]["pycubrid_version"] == "unknown"
+                                    assert "PyPy" in results["metadata"]["python_version"]
+                                    assert "3.10.0" in results["metadata"]["python_version"]
 
                                 finally:
                                     sys.argv = old_argv
