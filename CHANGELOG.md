@@ -96,6 +96,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   decision, not a claim about MySQL or PyMySQL performance.
 
 ### Fixed
+- `scripts/run_provenance.py capture` no longer records an unverified checkout as clean. A
+  `git status` that fails, times out or cannot run is recorded as `benchmark_source_dirty:
+  unknown` (which regression evidence rejects) instead of `false`. `benchmark_source_sha` is now
+  the checked-out `HEAD` rather than `GITHUB_SHA`, and the event SHA is recorded separately as
+  `benchmark_event_sha`. Existing run folders are unchanged (#103).
 - `scripts/wait_for_cubrid.py` now rejects a `--timeout` or `--interval` that is not a finite
   number of seconds greater than zero (exit 2), instead of looping forever on an infinite
   timeout or raising from `time.sleep` on a negative interval. A retry sleep is capped by the

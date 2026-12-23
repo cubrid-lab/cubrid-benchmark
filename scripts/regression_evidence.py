@@ -72,11 +72,20 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-VOLATILE_SOFTWARE_KEYS = ("github_run", "benchmark_source_dirty", "verified_versions_file")
+VOLATILE_SOFTWARE_KEYS = (
+    "github_run",
+    "benchmark_source_dirty",
+    "benchmark_event_sha",
+    "verified_versions_file",
+)
 
 
 def _tested_software(software: Mapping[str, object]) -> dict[str, object]:
-    """The software a trial measured, without per-run fields (CI run URL, dirty flag)."""
+    """The software a trial measured, without per-run fields (CI run URL, event SHA, dirty flag).
+
+    The measured revision is ``benchmark_source_sha``; the triggering event's SHA can differ
+    between trials of the same checkout and is not part of what was measured.
+    """
     return {k: v for k, v in software.items() if k not in VOLATILE_SOFTWARE_KEYS}
 
 

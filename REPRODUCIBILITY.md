@@ -107,7 +107,11 @@ folder whose `run.yaml` holds:
   `transaction_policy` and `measurement_protocol`
 - `software_under_test`: what a regression comparison is expected to change (driver and
   dialect versions, benchmark source SHA and whether the tree was dirty). It is recorded, but it
-  is not part of the identity
+  is not part of the identity. `benchmark_source_sha` is the checked-out `HEAD` that was
+  measured; on GitHub Actions the triggering event's `GITHUB_SHA` is recorded separately as
+  `benchmark_event_sha`. `benchmark_source_dirty` is `false` only when `git status` ran and
+  reported no changes, and `unknown` when it could not run, which regression evidence does not
+  accept as a clean tree
 - `comparable_group`: derived from `comparison_identity` (a readable prefix plus a hash of every
   identity field), so it is never copied from another run
 
