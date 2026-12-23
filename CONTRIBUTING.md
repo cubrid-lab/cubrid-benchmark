@@ -104,7 +104,31 @@ ruff check <changed files>
 ruff format --check <changed files>
 ```
 
-**Go** (Track B): `cd go && gofmt -d .`. The TypeScript suite has no linter configured.
+### Validation by language
+
+The maintained track is Python; Track B (TypeScript, Go, Rust) is research code that only the
+manual `lane=full` workflow runs. Track B checks are offline smoke checks for the files you
+change. They are not pull request gates, and adding one as a gate needs a measured reason (for
+example a Track B change that broke the full suite). Passing them says nothing about a real
+database run or a performance result.
+
+| Track | Declared | Tested in CI | Offline check before a PR |
+| --- | --- | --- | --- |
+| Python (maintained) | 3.11+ (Ruff syntax floor 3.10) | PR checks on 3.12; pinned lanes on 3.11, 3.12 and 3.14; archival lane on 3.10 to 3.12 | `ruff check` and `ruff format --check` on changed files; `pytest tests -q` |
+| TypeScript (Track B) | Node.js 20 | full suite only (Node 20) | `cd typescript && npm ci && npx tsc --noEmit` |
+| Go (Track B) | Go 1.22 (`go.mod`) | full suite only (Go 1.22) | `cd go && gofmt -l . && go vet ./...` |
+| Rust (Track B) | Rust 1.75 (`rust-version`) | full suite only (1.75.0) | `cd rust && cargo fmt --check && cargo check --all-targets` |
+
+**Python versions:** `pyproject.toml` sets Ruff's `target-version = "py310"` only so the archival
+pycubrid 1.0.0 lane, which still runs on Python 3.10, parses. That is a syntax floor, not a
+support claim: maintained support is Python 3.11+, verified by the pinned `representative` and
+`release` lanes (`python/lanes.json`). The offline tests run on 3.12 in the PR `checks` job.
+
+**Known exclusions:** `go/cmd/benchflow_worker/main.go` is not gofmt-formatted yet, and the
+TypeScript suite has no linter, only the type check above. The TypeScript, Go and Rust checks
+are not run by any workflow, and `npm ci`, `go vet` and `cargo check` download dependencies the
+first time. Database-backed Track B tiers (`make tier0-ts`, `make tier0-go`, `make tier0-rust`)
+need the legacy compose stack described above.
 
 ## PR review outcomes
 
