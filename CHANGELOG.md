@@ -96,6 +96,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   decision, not a claim about MySQL or PyMySQL performance.
 
 ### Fixed
+- The three-independent-trial rule can no longer be lowered. `scripts/regression_evidence.py`
+  rejects `--min-trials` (and `evaluate(min_trials=...)`) below 3, and `scripts/gap_to_issue.py`
+  rejects `--min-replications` below 3, so one or two trials per side can no longer be classified
+  as a reproduced regression that is eligible for an issue. Higher minimums still work (#98).
 - `scripts/wait_for_cubrid.py` now rejects a `--timeout` or `--interval` that is not a finite
   number of seconds greater than zero (exit 2), instead of looping forever on an infinite
   timeout or raising from `time.sleep` on a negative interval. A retry sleep is capped by the

@@ -147,6 +147,39 @@ class TestTrialCounts:
         assert report["independent_trials"] == {"baseline": 3, "candidate": 3}
         assert {op["classification"] for op in report["operations"]} == {"reproduced_regression"}
 
+    @pytest.mark.parametrize("min_trials", [0, 1, 2])
+    def test_the_three_trial_minimum_cannot_be_lowered(
+        self, tmp_path: Path, min_trials: int
+    ) -> None:
+        # One or two trials per side with a separated decline would otherwise be reported as a
+        # reproduced regression and made eligible for an issue.
+        baseline, candidate = _sides(tmp_path, min_trials or 1, min_trials or 1, 0.80)
+
+        with pytest.raises(ValueError, match="at least 3 independent trials"):
+            evidence.evaluate(baseline, candidate, min_trials=min_trials)
+
+    @pytest.mark.parametrize("min_trials", ["1", "2"])
+    def test_cli_rejects_fewer_than_three_trials(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], min_trials: str
+    ) -> None:
+        baseline, candidate = _sides(tmp_path, 1, 1, 0.80)
+        out = tmp_path / "evidence.json"
+        argv = [arg for b in baseline for arg in ("--baseline-dir", str(b))]
+        argv += [arg for c in candidate for arg in ("--candidate-dir", str(c))]
+
+        assert evidence.main(argv + ["--min-trials", min_trials, "--output", str(out)]) == 2
+        assert "--min-trials >= 3" in capsys.readouterr().err
+        assert not out.exists()
+
+    def test_a_stricter_minimum_still_applies(self, tmp_path: Path) -> None:
+        baseline, candidate = _sides(tmp_path, 3, 3, 0.88)
+
+        report = evidence.evaluate(baseline, candidate, min_trials=4)
+
+        assert report["decision"] == "insufficient_evidence"
+        assert report["eligible_for_issue"] is False
+        assert report["thresholds"]["min_trials"] == 4
+
     def test_pedantic_rounds_and_copies_are_not_trials(self, tmp_path: Path) -> None:
         baseline, candidate = _sides(tmp_path, 3, 1, 0.88)
         copy = tmp_path / "copy"
@@ -484,13 +517,40 @@ class TestDraftsAgreeWithEvidence:
 
         assert gap_to_issue._select_operations(report, 10.0, 3) == []
 
+    @pytest.mark.parametrize("min_replications", [1, 2])
+    def test_issue_drafting_cannot_lower_the_trial_minimum(
+        self, tmp_path: Path, min_replications: int
+    ) -> None:
+        report = self._report(tmp_path, 0.88)
+
+        with pytest.raises(ValueError, match="at least 3 independent trials"):
+            gap_to_issue._select_operations(report, 10.0, min_replications)
+
+    @pytest.mark.parametrize("min_replications", ["1", "2"])
+    def test_drafting_cli_rejects_fewer_than_three_replications(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], min_replications: str
+    ) -> None:
+        report_path = tmp_path / "evidence.json"
+        report_path.write_text(json.dumps(self._report(tmp_path, 0.88)), encoding="utf-8")
+        out = tmp_path / "drafts"
+        argv = ["--report", str(report_path), "--min-replications", min_replications]
+
+        assert gap_to_issue.main(argv + ["--output-dir", str(out)]) == gap_to_issue.EXIT_ERROR
+        assert "at least 3 independent trials" in capsys.readouterr().err
+        assert not out.exists()
+
+    def test_issue_drafting_honours_a_stricter_minimum(self, tmp_path: Path) -> None:
+        report = self._report(tmp_path, 0.88)
+
+        assert gap_to_issue._select_operations(report, 10.0, 4) == []
+
     def test_plain_compare_report_is_never_issue_evidence(self) -> None:
         compare_report = {
             "summary": {"replications": 5, "overall_status": "fail"},
             "operations": [{"name": "op", "status": "fail", "percent_change": -20.0}],
         }
 
-        assert gap_to_issue._select_operations(compare_report, 10.0, 1) == []
+        assert gap_to_issue._select_operations(compare_report, 10.0, 3) == []
 
     def test_nightly_evidence_uses_the_caller_thresholds(self, tmp_path: Path) -> None:
         experiment = tmp_path / "experiment"
