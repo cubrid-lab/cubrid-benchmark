@@ -96,6 +96,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   decision, not a claim about MySQL or PyMySQL performance.
 
 ### Fixed
+- `scripts/compare_runs.py` now rejects a non-finite `--alert-threshold` or `--fail-threshold`
+  (`nan`, `inf`, `-inf`) with exit 2 before it reads either run. NaN passed the existing
+  non-negative and ordering checks and classified every slowdown as neutral, and an infinite
+  threshold was written to the report as non-standard JSON (#96).
 - `scripts/wait_for_cubrid.py` now rejects a `--timeout` or `--interval` that is not a finite
   number of seconds greater than zero (exit 2), instead of looping forever on an infinite
   timeout or raising from `time.sleep` on a negative interval. A retry sleep is capped by the
