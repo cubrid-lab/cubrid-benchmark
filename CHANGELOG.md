@@ -96,6 +96,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   decision, not a claim about MySQL or PyMySQL performance.
 
 ### Fixed
+- `scripts/normalize_results.py` now fails with `InvalidBenchmarkStats` (exit 2, no output) when
+  any benchmark entry is not an object, has no name, or has no `stats` object, naming the entry
+  index. It used to skip such an entry and report the remaining workloads as a complete,
+  successful conversion (#90).
 - `scripts/wait_for_cubrid.py` now rejects a `--timeout` or `--interval` that is not a finite
   number of seconds greater than zero (exit 2), instead of looping forever on an infinite
   timeout or raising from `time.sleep` on a negative interval. A retry sleep is capped by the
