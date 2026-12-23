@@ -96,6 +96,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   decision, not a claim about MySQL or PyMySQL performance.
 
 ### Fixed
+- `scripts/generate_manifest.py` now rejects a packaged cell whose declared `result_file` is an
+  absolute path or resolves outside the cell directory (for example `../other-cell/result.json` or
+  a symlink to another cell's file), naming the cell file and the declared path. Such a path used
+  to record another cell's measurement as this cell's (#93).
 - `scripts/wait_for_cubrid.py` now rejects a `--timeout` or `--interval` that is not a finite
   number of seconds greater than zero (exit 2), instead of looping forever on an infinite
   timeout or raising from `time.sleep` on a negative interval. A retry sleep is capped by the

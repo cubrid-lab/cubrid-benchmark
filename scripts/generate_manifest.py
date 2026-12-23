@@ -5,7 +5,7 @@ import json
 import sys
 from collections.abc import Iterable, Mapping
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import cast
 
 
@@ -71,11 +71,26 @@ def build_manifest(
         }
         declared = payload.get("result_file")
         if isinstance(declared, str) and declared:
-            # A packaged cell (cell.json) names its measured result next to itself.
-            measured = result_file.parent / declared
+            # A packaged cell (cell.json) names its measured result next to itself. The file
+            # must stay inside the cell: a path into a neighbouring cell, an absolute path or a
+            # symlink out of the cell would record another measurement as this cell's.
+            cell_dir = result_file.parent
+            if PurePosixPath(declared).is_absolute() or PureWindowsPath(declared).is_absolute():
+                raise ValueError(
+                    f"{result_file} declares an absolute result_file {declared!r}; "
+                    "it must be relative to the cell directory"
+                )
+            measured = cell_dir / declared
             if not measured.is_file():
                 raise ValueError(f"{result_file} declares a missing result_file {declared!r}")
-            entry["result_file"] = measured.relative_to(relative_base).as_posix()
+            try:
+                inside = measured.resolve().relative_to(cell_dir.resolve())
+            except ValueError:
+                raise ValueError(
+                    f"{result_file} declares result_file {declared!r}, which resolves outside "
+                    f"its cell directory {cell_dir}"
+                ) from None
+            entry["result_file"] = (cell_dir / inside).relative_to(relative_base).as_posix()
             entry["cell_file"] = result_file.relative_to(relative_base).as_posix()
         for optional in ("cell_id", "lane", "cubrid"):
             value = payload.get(optional)
