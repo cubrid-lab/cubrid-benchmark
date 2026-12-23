@@ -238,13 +238,17 @@ def _pytest_ops_value(stats: Mapping[str, object]) -> float | None:
     return None
 
 
-def _normalize_named_results(entries: list[dict[str, object]]) -> dict[str, dict[str, object]]:
+def _normalize_named_results(entries: list[object]) -> dict[str, dict[str, object]]:
     operations: dict[str, dict[str, object]] = {}
-    for entry in entries:
+    for index, entry in enumerate(entries):
+        if not isinstance(entry, Mapping):
+            raise ValueError(f"entry {index} is a {type(entry).__name__}, not a result object")
         name = entry.get("name")
+        if not isinstance(name, str) or not name:
+            raise ValueError(f"entry {index} has no operation name")
         value = _coerce_float(entry.get("value"))
-        if not isinstance(name, str) or value is None:
-            continue
+        if value is None:
+            raise ValueError(f"entry {index} ({name}) has no finite numeric 'value'")
         if name in operations:
             raise ValueError(f"Ambiguous operation name {name!r}: it appears more than once")
         operations[name] = {
@@ -259,12 +263,12 @@ def _normalize_named_results(entries: list[dict[str, object]]) -> dict[str, dict
 def _extract_custom_results(payload: Mapping[str, object]) -> dict[str, dict[str, object]]:
     results = payload.get("results")
     if not isinstance(results, Mapping):
-        return {}
+        raise ValueError(f"'results' is a {type(results).__name__}, not an object of operations")
 
     operations: dict[str, dict[str, object]] = {}
     for name, metrics in results.items():
-        if not isinstance(name, str) or not isinstance(metrics, Mapping):
-            continue
+        if not isinstance(metrics, Mapping):
+            raise ValueError(f"results[{name!r}] is a {type(metrics).__name__}, not an object")
 
         value = None
         unit = "ops/sec"
@@ -279,10 +283,12 @@ def _extract_custom_results(payload: Mapping[str, object]) -> dict[str, dict[str
                 break
 
         if value is None:
-            continue
+            raise ValueError(
+                f"results[{name!r}] has no finite numeric 'ops_per_sec' or 'scans_per_sec'"
+            )
 
-        operations[name] = {
-            "name": name,
+        operations[str(name)] = {
+            "name": str(name),
             "value": value,
             "unit": unit,
             "source": "raw-results",
@@ -293,20 +299,24 @@ def _extract_custom_results(payload: Mapping[str, object]) -> dict[str, dict[str
 def _extract_pytest_results(payload: Mapping[str, object]) -> dict[str, dict[str, object]]:
     benchmarks = payload.get("benchmarks")
     if not isinstance(benchmarks, list):
-        return {}
+        raise ValueError(f"'benchmarks' is a {type(benchmarks).__name__}, not a list")
 
     operations: dict[str, dict[str, object]] = {}
-    for entry in benchmarks:
+    for index, entry in enumerate(benchmarks):
         if not isinstance(entry, Mapping):
-            continue
+            raise ValueError(f"benchmarks[{index}] is a {type(entry).__name__}, not an object")
         name = entry.get("name")
+        if not isinstance(name, str) or not name:
+            raise ValueError(f"benchmarks[{index}] has no benchmark name")
         stats = entry.get("stats")
-        if not isinstance(name, str) or not isinstance(stats, Mapping):
-            continue
+        if not isinstance(stats, Mapping):
+            raise ValueError(f"benchmarks[{index}] ({name}) has no 'stats' object")
 
         value = _pytest_ops_value(stats)
         if value is None:
-            continue
+            raise ValueError(
+                f"benchmarks[{index}] ({name}) has no finite 'ops' or positive 'mean' in its stats"
+            )
         if name in operations:
             raise ValueError(
                 f"Ambiguous operation name {name!r}: several benchmarks in one result file share "
@@ -324,17 +334,24 @@ def _extract_pytest_results(payload: Mapping[str, object]) -> dict[str, dict[str
 
 
 def _load_operations(path: Path) -> dict[str, dict[str, object]]:
+    """Read every operation of one result file, or fail: a skipped entry is missing evidence.
+
+    The format is chosen by shape and never switched after a malformed entry: a top-level list
+    is normalized results, an object with ``results`` is the custom format, and an object with
+    ``benchmarks`` (and no ``results``) is pytest-benchmark output.
+    """
     payload = json.loads(path.read_text(encoding="utf-8"))
-    if isinstance(payload, list):
-        operations = _normalize_named_results(
-            [entry for entry in payload if isinstance(entry, dict)]
-        )
-    elif isinstance(payload, Mapping):
-        operations = _extract_custom_results(payload)
-        if not operations:
+    try:
+        if isinstance(payload, list):
+            operations = _normalize_named_results(payload)
+        elif isinstance(payload, Mapping) and "results" in payload:
+            operations = _extract_custom_results(payload)
+        elif isinstance(payload, Mapping) and "benchmarks" in payload:
             operations = _extract_pytest_results(payload)
-    else:
-        operations = {}
+        else:
+            operations = {}
+    except ValueError as exc:
+        raise ValueError(f"{path}: {exc}") from exc
 
     if not operations:
         raise ValueError(f"Could not extract comparable benchmark operations from {path}")

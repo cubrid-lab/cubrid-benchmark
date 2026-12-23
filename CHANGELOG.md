@@ -96,6 +96,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   decision, not a claim about MySQL or PyMySQL performance.
 
 ### Fixed
+- `scripts/compare_runs.py` now rejects a result file with a malformed entry (exit 2, file and
+  entry named) instead of skipping it, in all three formats: a normalized entry that is not an
+  object or lacks a name or numeric value, a custom `results` entry without `ops_per_sec` or
+  `scans_per_sec`, and a pytest-benchmark entry without a name, `stats` object or throughput.
+  When both runs had the same malformed entry, the skipped entries left matching operation sets
+  and a verdict on incomplete evidence. A malformed `results` object no longer falls back to the
+  `benchmarks` list. Every committed `results.json` still loads (#105).
 - `scripts/wait_for_cubrid.py` now rejects a `--timeout` or `--interval` that is not a finite
   number of seconds greater than zero (exit 2), instead of looping forever on an infinite
   timeout or raising from `time.sleep` on a negative interval. A retry sleep is capped by the
