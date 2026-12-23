@@ -96,6 +96,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   decision, not a claim about MySQL or PyMySQL performance.
 
 ### Fixed
+- `scripts/pr_comment.py` no longer renders a passing verdict from an incomplete comparison
+  report. A missing summary or `overall_status`, an unrecognized status, a comparable report with
+  no operations, a `total_operations` that does not match the listed operations, or an operation
+  without a name, a known status or finite numbers now exits 1 with a diagnostic and prints
+  nothing. A `not_comparable` report with no operations still renders its reasons (#97).
 - `scripts/wait_for_cubrid.py` now rejects a `--timeout` or `--interval` that is not a finite
   number of seconds greater than zero (exit 2), instead of looping forever on an infinite
   timeout or raising from `time.sleep` on a negative interval. A retry sleep is capped by the
