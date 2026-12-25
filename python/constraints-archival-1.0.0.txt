@@ -2,3 +2,6 @@
 # scripts/python_lanes.py verify-install fails the lane if any pin is not what got installed.
 pycubrid==1.0.0
 pytest-benchmark==5.3.0
+# pytest-benchmark 5.3.0 reads pytest's private Function._nodeid, which pytest 9.2.0 removed;
+# pin the host too so a new pytest release cannot break collection in the pinned lanes (#79).
+pytest==9.1.1
