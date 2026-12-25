@@ -96,6 +96,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   decision, not a claim about MySQL or PyMySQL performance.
 
 ### Fixed
+- Pin `pytest==9.1.1` in `python/constraints-current.txt` and
+  `python/constraints-archival-1.0.0.txt`. The pinned lanes installed the newest pytest next to
+  `pytest-benchmark==5.3.0`, and pytest 9.2.0 removed the private `Function._nodeid` that
+  pytest-benchmark 5.3.0 reads, so every scheduled run since 2026-11-08 failed while collecting
+  `python/bench_pycubrid.py`. pytest-benchmark stays at 5.3.0, so the measured comparison identity
+  (which records pytest-benchmark, not pytest) is unchanged (#79).
 - `scripts/compare_runs.py` now rejects a non-finite `--alert-threshold` or `--fail-threshold`
   (`nan`, `inf`, `-inf`) with exit 2 before it reads either run. NaN passed the existing
   non-negative and ordering checks and classified every slowdown as neutral, and an infinite
