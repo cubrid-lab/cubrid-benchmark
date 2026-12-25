@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -28,16 +29,6 @@ def _load_report(path_arg: str | None) -> dict[str, object]:
     return json.load(sys.stdin)
 
 
-def _as_int(value: object, default: int = 0) -> int:
-    if isinstance(value, bool):
-        return default
-    if isinstance(value, int):
-        return value
-    if isinstance(value, float):
-        return int(value)
-    return default
-
-
 def _as_float(value: object, default: float = 0.0) -> float:
     if isinstance(value, bool):
         return default
@@ -52,11 +43,54 @@ def _as_str(value: object, default: str) -> str:
     return default
 
 
-def _render_comment(report: Mapping[str, object]) -> str:
+REGRESSION_STATUSES = ("pass", "alert", "fail")
+COUNT_FIELDS = ("total_operations", "improved", "alert_regressions", "fail_regressions")
+NUMBER_FIELDS = ("baseline", "candidate", "absolute_delta", "percent_change")
+
+
+def _require_count(summary: Mapping[str, object], field: str) -> int:
+    value = summary.get(field)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"summary.{field} must be a non-negative integer, got {value!r}")
+    return value
+
+
+def _validate_operations(operations: list[object], total: int) -> None:
+    """A regression verdict needs measured operations, not an empty or malformed list."""
+    if not operations:
+        raise ValueError("report has no operations; refusing to render a regression verdict")
+    if total != len(operations):
+        raise ValueError(
+            f"summary.total_operations is {total} but the report lists {len(operations)} operations"
+        )
+    for index, operation in enumerate(operations):
+        if not isinstance(operation, Mapping):
+            raise ValueError(f"operations[{index}] is not an object")
+        name = operation.get("name")
+        if not isinstance(name, str) or not name:
+            raise ValueError(f"operations[{index}].name must be a non-empty string")
+        status = operation.get("status")
+        if status not in STATUS_ICON:
+            raise ValueError(f"operations[{index}] ({name}) has unrecognized status {status!r}")
+        for field in NUMBER_FIELDS:
+            value = operation.get(field)
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+            ):
+                raise ValueError(f"operations[{index}] ({name}).{field} must be a finite number")
+
+
+def _render_comment(report: object) -> str:
+    if not isinstance(report, Mapping):
+        raise ValueError("compare report must be a JSON object")
     provenance = report.get("provenance", {})
-    summary = report.get("summary", {})
+    summary = report.get("summary")
     operations = report.get("operations", [])
 
+    if summary is None:
+        raise ValueError("compare report has no summary")
     if (
         not isinstance(provenance, Mapping)
         or not isinstance(summary, Mapping)
@@ -64,7 +98,16 @@ def _render_comment(report: Mapping[str, object]) -> str:
     ):
         raise ValueError("Invalid compare report structure")
 
-    if summary.get("overall_status") == "not_comparable":
+    status_value = summary.get("overall_status")
+    if status_value is None:
+        raise ValueError("summary.overall_status is missing")
+    if status_value != "not_comparable" and status_value not in REGRESSION_STATUSES:
+        raise ValueError(
+            f"summary.overall_status {status_value!r} is not one of pass, alert, fail or "
+            "not_comparable"
+        )
+
+    if status_value == "not_comparable":
         lines = [
             "## Benchmark Comparison: not comparable",
             "",
@@ -83,12 +126,12 @@ def _render_comment(report: Mapping[str, object]) -> str:
             lines.extend(f"- {reason}" for reason in reasons)
         return "\n".join(lines) + "\n"
 
-    improved = _as_int(summary.get("improved", 0))
-    total = _as_int(summary.get("total_operations", 0))
-    regressions = _as_int(summary.get("alert_regressions", 0)) + _as_int(
-        summary.get("fail_regressions", 0)
-    )
-    overall_status = _as_str(summary.get("overall_status", "pass"), "pass")
+    counts = {field: _require_count(summary, field) for field in COUNT_FIELDS}
+    _validate_operations(operations, counts["total_operations"])
+    improved = counts["improved"]
+    total = counts["total_operations"]
+    regressions = counts["alert_regressions"] + counts["fail_regressions"]
+    overall_status = str(status_value)
 
     lines = [
         "## Benchmark Regression Report",

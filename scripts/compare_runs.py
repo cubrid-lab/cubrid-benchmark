@@ -626,13 +626,22 @@ def _compare_runs(
         candidate_value = _coerce_float(candidate_entry.get("value"))
         if baseline_value is None or candidate_value is None:
             raise ValueError(f"Operation {name} has a non-numeric benchmark value")
-        if baseline_value == 0:
-            raise ValueError(
-                f"Operation {name} has a zero baseline value; cannot compute percent change"
-            )
+        # Throughput is a rate: zero or negative values are invalid input, not a measured
+        # change, so they never get a pass, alert or fail verdict.
+        for side, value in (("baseline", baseline_value), ("candidate", candidate_value)):
+            if value <= 0:
+                raise ValueError(
+                    f"Operation {name} has a non-positive {side} value {value}; "
+                    "throughput must be greater than zero"
+                )
 
         absolute_delta = candidate_value - baseline_value
         percent_change = (absolute_delta / baseline_value) * 100.0
+        if not (math.isfinite(absolute_delta) and math.isfinite(percent_change)):
+            raise ValueError(
+                f"Operation {name}: the change from {baseline_value} to {candidate_value} "
+                "is not a finite number"
+            )
         status = _status_for_change(percent_change, alert_threshold, fail_threshold)
         counts[status] += 1
 
@@ -770,6 +779,15 @@ def main() -> int:
     parser = build_parser()
     args = parser.parse_args()
 
+    for option, value in (
+        ("--alert-threshold", args.alert_threshold),
+        ("--fail-threshold", args.fail_threshold),
+    ):
+        # NaN passes both checks below (every comparison with it is false) and would classify
+        # any slowdown as neutral; an infinite threshold would be written as non-standard JSON.
+        if not math.isfinite(value):
+            sys.stderr.write(f"{option} must be a finite number of percent, got {value}\n")
+            return EXIT_ERROR
     if args.alert_threshold < 0 or args.fail_threshold < 0:
         sys.stderr.write("Thresholds must be non-negative\n")
         return EXIT_ERROR

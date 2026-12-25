@@ -96,6 +96,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   decision, not a claim about MySQL or PyMySQL performance.
 
 ### Fixed
+- Pin `pytest==9.1.1` in `python/constraints-current.txt` and
+  `python/constraints-archival-1.0.0.txt`. The pinned lanes installed the newest pytest next to
+  `pytest-benchmark==5.3.0`, and pytest 9.2.0 removed the private `Function._nodeid` that
+  pytest-benchmark 5.3.0 reads, so every scheduled run since 2026-11-08 failed while collecting
+  `python/bench_pycubrid.py`. pytest-benchmark stays at 5.3.0, so the measured comparison identity
+  (which records pytest-benchmark, not pytest) is unchanged (#79).
+- `scripts/compare_runs.py` now rejects a non-finite `--alert-threshold` or `--fail-threshold`
+  (`nan`, `inf`, `-inf`) with exit 2 before it reads either run. NaN passed the existing
+  non-negative and ordering checks and classified every slowdown as neutral, and an infinite
+  threshold was written to the report as non-standard JSON (#96).
+- `scripts/pr_comment.py` no longer renders a passing verdict from an incomplete comparison
+  report. A missing summary or `overall_status`, an unrecognized status, a comparable report with
+  no operations, a `total_operations` that does not match the listed operations, or an operation
+  without a name, a known status or finite numbers now exits 1 with a diagnostic and prints
+  nothing. A `not_comparable` report with no operations still renders its reasons (#97).
+- `scripts/compare_runs.py` now treats a zero or negative baseline or candidate throughput as
+  invalid input (exit 2) instead of giving it a pass, alert or fail verdict, in every result format
+  (normalized list, custom `results`, pytest-benchmark). A change that is not a finite number is
+  rejected instead of being written to the report as `Infinity` (#99).
+- `scripts/normalize_results.py` now fails with `InvalidBenchmarkStats` (exit 2, no output) when
+  any benchmark entry is not an object, has no name, or has no `stats` object, naming the entry
+  index. It used to skip such an entry and report the remaining workloads as a complete,
+  successful conversion (#90).
 - `scripts/generate_manifest.py` now rejects a packaged cell whose declared `result_file` is an
   absolute path or resolves outside the cell directory (for example `../other-cell/result.json` or
   a symlink to another cell's file), naming the cell file and the declared path. Such a path used
