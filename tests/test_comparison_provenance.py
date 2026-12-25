@@ -371,6 +371,119 @@ class TestComparator:
         assert report["summary"]["overall_status"] == "pass"
         assert [op["percent_change"] for op in report["operations"]] == [-1.0, 0.5]
 
+    @pytest.mark.parametrize(
+        ("payload", "message"),
+        [
+            (
+                [{"name": "insert", "value": 100.0}, "select"],
+                r"entry 1 is a str",
+            ),
+            (
+                [{"name": "insert", "value": 100.0}, {"name": "select", "value": "fast"}],
+                r"entry 1 \(select\) has no finite numeric 'value'",
+            ),
+            (
+                [{"name": "insert", "value": 100.0}, {"value": 200.0}],
+                r"entry 1 has no operation name",
+            ),
+            (
+                {"results": {"insert": {"ops_per_sec": 100.0}, "select": {"rounds": 5}}},
+                r"results\['select'\] has no finite numeric",
+            ),
+            (
+                {"results": {"insert": {"ops_per_sec": 100.0}, "select": 200.0}},
+                r"results\['select'\] is a float",
+            ),
+            (
+                {
+                    "benchmarks": [
+                        {"name": "insert", "stats": {"ops": 100.0}},
+                        {"name": "select", "stats": None},
+                    ]
+                },
+                r"benchmarks\[1\] \(select\) has no 'stats' object",
+            ),
+            (
+                {"benchmarks": [{"name": "insert", "stats": {"ops": 100.0}}, ["select"]]},
+                r"benchmarks\[1\] is a list",
+            ),
+            (
+                {
+                    "benchmarks": [
+                        {"name": "insert", "stats": {"ops": 100.0}},
+                        {"name": "select", "stats": {"rounds": 5}},
+                    ]
+                },
+                r"benchmarks\[1\] \(select\) has no finite 'ops'",
+            ),
+        ],
+        ids=[
+            "normalized-non-object",
+            "normalized-bad-value",
+            "normalized-no-name",
+            "custom-no-throughput",
+            "custom-non-object",
+            "pytest-no-stats",
+            "pytest-non-object",
+            "pytest-no-throughput",
+        ],
+    )
+    def test_malformed_entry_on_both_sides_is_invalid_input(
+        self, tmp_path: Path, payload: object, message: str
+    ) -> None:
+        # Both sides share the same valid operation and the same malformed entry, so skipping
+        # the malformed one used to leave matching operation sets and a completed verdict.
+        baseline = _write_run(tmp_path / "b", role="baseline", identity=_identity(), ops=OPS)
+        candidate = _write_run(tmp_path / "c", role="candidate", identity=_identity(), ops=OPS)
+        for run in (baseline, candidate):
+            (run / "raw" / "results.json").write_text(json.dumps(payload), encoding="utf-8")
+
+        with pytest.raises(ValueError, match=message) as info:
+            _compare(baseline, candidate)
+        assert "results.json" in str(info.value)
+
+    def test_malformed_custom_results_do_not_fall_back_to_benchmarks(self, tmp_path: Path) -> None:
+        run = _write_run(tmp_path / "b", role="baseline", identity=_identity(), ops=OPS)
+        payload = {
+            "results": "not an object",
+            "benchmarks": [{"name": "insert", "stats": {"ops": 100.0}}],
+        }
+        (run / "raw" / "results.json").write_text(json.dumps(payload), encoding="utf-8")
+
+        with pytest.raises(ValueError, match="'results' is a str"):
+            compare_runs._load_run(run)
+
+    def test_cli_reports_a_malformed_entry_as_an_input_error(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        baseline = _write_run(tmp_path / "b", role="baseline", identity=_identity(), ops=OPS)
+        candidate = _write_run(tmp_path / "c", role="candidate", identity=_identity(), ops=OPS)
+        mixed = [{"name": "insert", "value": 100.0}, {"name": "select"}]
+        for run in (baseline, candidate):
+            (run / "raw" / "results.json").write_text(json.dumps(mixed), encoding="utf-8")
+        out = tmp_path / "report.json"
+        argv = ["compare_runs.py", "--baseline-dir", str(baseline), "--candidate-dir"]
+        argv += [str(candidate), "--output", str(out)]
+        monkeypatch.setattr(sys, "argv", argv)
+
+        assert compare_runs.main() == compare_runs.EXIT_ERROR
+        assert "entry 1 (select)" in capsys.readouterr().err
+        assert not out.exists()
+
+    @pytest.mark.parametrize(
+        "run_dir",
+        sorted(
+            path.parent
+            for path in (ROOT / "experiments").glob("*/runs/*/raw/results.json")
+            if (path.parent.parent / "run.yaml").is_file()
+        ),
+        ids=lambda path: path.parent.name,
+    )
+    def test_committed_result_files_still_load(self, run_dir: Path) -> None:
+        run = compare_runs._load_run(run_dir.parent)
+
+        assert run["operations"]
+
     def test_cli_exit_code_for_not_comparable(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
