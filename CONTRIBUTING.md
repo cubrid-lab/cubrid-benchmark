@@ -135,6 +135,44 @@ This repository also follows the CUBRID Lab [PR review standard](https://github.
    For `.github/workflows/bench.yml` and `scripts/file_regression_issue.py`,
    require explicit independent security/write-permissions assessment.
 
+## Temporary code and tooling
+
+Some changes are meant to exist only for a while: a one-time data migration, a debug helper, a
+script that re-plots one experiment, or a workflow that repairs a single bad release. They are
+fine when a permanent change would be heavier than the job. They must not quietly become
+permanent maintenance work.
+
+**When it is justified:** the job happens once or for a bounded period, and a manual command
+or a script outside CI does it. Prefer a command in the PR description or a script under the
+experiment's own folder to a new workflow, scheduled job or large test suite. Add a workflow or
+tests for one-off code only when a mistake would corrupt committed results or published output.
+
+**What the PR must state** (in the description, or in a comment at the top of the file):
+
+- the purpose, in one sentence;
+- the owner who removes it;
+- the local issue that tracks its removal;
+- the removal condition, and a review trigger such as a date or a release.
+
+**Review checklist** for a temporary addition:
+
+- [ ] The four items above are stated, and the removal issue exists.
+- [ ] Nothing permanent (the Makefile, `bench.yml`, `scripts/compare_runs.py`,
+      `scripts/run_provenance.py`, `scripts/regression_evidence.py`) starts depending on it.
+- [ ] Its output is labelled either as a reproducible diagnostic or as a published baseline. A
+      published result still needs a run folder and the rules in `REPRODUCIBILITY.md`.
+- [ ] No scheduled job, required check or new dependency is added only for it.
+
+**What this does not cover:** the comparison, provenance and regression-evidence code, the
+pinned lane tooling, compatibility paths such as the archival pycubrid 1.0.0 lane, reproducible
+tests and diagnostic utilities that are documented in `RUNBOOK.md`. These are permanent and are
+changed through normal PRs.
+
+**Example:** a script that re-plots the 2026-03-27 row-count sweep for one report goes in
+`experiments/row-count-sweep/`, names its owner and a removal issue at the top, reads the raw
+files in that run folder without changing them, and is deleted when the report is published. It
+does not get a Makefile target or a CI job.
+
 ## Reporting Issues
 
 When filing an issue, include:
