@@ -20,7 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from regression_evidence import SCHEMA  # noqa: E402
+from regression_evidence import DEFAULT_MIN_TRIALS, SCHEMA  # noqa: E402
 
 EXIT_NO_ISSUES = 0
 EXIT_ISSUES_GENERATED = 1
@@ -50,6 +50,11 @@ def _select_operations(
     report: Mapping[str, object], min_effect_size: float, min_replications: int
 ) -> list[Mapping[str, object]]:
     """Operations to draft; empty unless the shared evidence policy made the report eligible."""
+    if min_replications < DEFAULT_MIN_TRIALS:
+        raise ValueError(
+            f"min_replications must be at least {DEFAULT_MIN_TRIALS} independent trials, "
+            f"got {min_replications}"
+        )
     if report.get("schema") != SCHEMA:
         sys.stderr.write(
             "WARNING: not a regression-evidence report; run scripts/regression_evidence.py "
@@ -167,7 +172,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--report", default="-", help="regression_evidence.py JSON (or -)")
     parser.add_argument("--min-effect-size", type=float, default=10.0)
-    parser.add_argument("--min-replications", type=int, default=3)
+    parser.add_argument("--min-replications", type=int, default=DEFAULT_MIN_TRIALS)
     parser.add_argument("--target-repo", default=DEFAULT_TARGET_REPO)
     parser.add_argument("--output-dir")
     return parser
@@ -178,8 +183,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.min_effect_size < 0:
         sys.stderr.write("ERROR: --min-effect-size must be non-negative\n")
         return EXIT_ERROR
-    if args.min_replications < 1:
-        sys.stderr.write("ERROR: --min-replications must be at least 1\n")
+    if args.min_replications < DEFAULT_MIN_TRIALS:
+        sys.stderr.write(
+            f"ERROR: --min-replications must be at least {DEFAULT_MIN_TRIALS} independent trials\n"
+        )
         return EXIT_ERROR
     try:
         report = _load_report(args.report)
