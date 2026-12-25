@@ -163,6 +163,39 @@ class TestValidation:
         with pytest.raises(benchmark_stats.InvalidBenchmarkStats):
             normalize_results.normalize({"benchmarks": []})
 
+    @pytest.mark.parametrize(
+        ("malformed", "message"),
+        [
+            ("not an entry", r"benchmarks\[1\] is a str"),
+            ({"name": "op2", "stats": "fast"}, r"benchmarks\[1\] \(op2\) has no 'stats' object"),
+            ({"name": "op2"}, r"benchmarks\[1\] \(op2\) has no 'stats' object"),
+            ({"stats": _entry(None)["stats"]}, r"benchmarks\[1\] has no benchmark name"),
+        ],
+    )
+    def test_malformed_entry_next_to_a_valid_one_fails(
+        self, malformed: object, message: str
+    ) -> None:
+        payload = {"benchmarks": [_entry(None, name="op1"), malformed]}
+
+        with pytest.raises(benchmark_stats.InvalidBenchmarkStats, match=message):
+            normalize_results.normalize(payload)
+
+    def test_cli_writes_no_partial_report_for_a_malformed_entry(self, tmp_path: Path) -> None:
+        path = tmp_path / "mixed.json"
+        payload = {"benchmarks": [_entry(None, name="op1"), {"name": "op2", "stats": []}]}
+        path.write_text(json.dumps(payload), encoding="utf-8")
+
+        completed = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "normalize_results.py"), str(path)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        assert completed.returncode == 2
+        assert "benchmarks[1] (op2) has no 'stats' object" in completed.stderr
+        assert completed.stdout == ""
+
 
 class TestOutputs:
     def test_normalizer_reports_observed_percentiles_only(self) -> None:

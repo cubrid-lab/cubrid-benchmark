@@ -222,6 +222,72 @@ class TestGenerateManifest:
         assert len(matrix) == 1
         assert matrix[0]["result_file"] == "results/only.json"
 
+    @staticmethod
+    def _packaged_cells(tmp_path: Path) -> Path:
+        # Two packaged cells, each with its own measured result next to cell.json.
+        root = tmp_path / "cells"
+        for cell_id in ("cell-a", "cell-b"):
+            cell = root / cell_id
+            cell.mkdir(parents=True)
+            _write_json(cell / "python_tier1_pycubrid.json", {"benchmarks": [{}]})
+            _write_json(
+                cell / "cell.json",
+                {
+                    "scenario": "tier1",
+                    "python": "3.12",
+                    "driver": "pycubrid",
+                    "driver_version": "1.12.0",
+                    "cell_id": cell_id,
+                    "result_file": "python_tier1_pycubrid.json",
+                },
+            )
+        return root
+
+    def test_build_manifest_accepts_cell_relative_results(self, tmp_path: Path) -> None:
+        root = self._packaged_cells(tmp_path)
+        nested = root / "cell-b" / "raw"
+        nested.mkdir()
+        (root / "cell-b" / "python_tier1_pycubrid.json").rename(nested / "result.json")
+        cell_b = json.loads((root / "cell-b" / "cell.json").read_text())
+        cell_b["result_file"] = "raw/result.json"
+        _write_json(root / "cell-b" / "cell.json", cell_b)
+
+        manifest = generate_manifest.build_manifest(root, "*/cell.json", ["cell-a", "cell-b"])
+
+        assert [entry["result_file"] for entry in manifest["matrix"]] == [
+            "cells/cell-a/python_tier1_pycubrid.json",
+            "cells/cell-b/raw/result.json",
+        ]
+
+    def test_build_manifest_rejects_a_neighbouring_cells_result(self, tmp_path: Path) -> None:
+        root = self._packaged_cells(tmp_path)
+        cell_b = json.loads((root / "cell-b" / "cell.json").read_text())
+        cell_b["result_file"] = "../cell-a/python_tier1_pycubrid.json"
+        _write_json(root / "cell-b" / "cell.json", cell_b)
+
+        with pytest.raises(ValueError, match=r"cell-b/cell.json declares result_file .*outside"):
+            generate_manifest.build_manifest(root, "*/cell.json", ["cell-a", "cell-b"])
+
+    def test_build_manifest_rejects_an_absolute_result_path(self, tmp_path: Path) -> None:
+        root = self._packaged_cells(tmp_path)
+        cell_b = json.loads((root / "cell-b" / "cell.json").read_text())
+        cell_b["result_file"] = str(root / "cell-a" / "python_tier1_pycubrid.json")
+        _write_json(root / "cell-b" / "cell.json", cell_b)
+
+        with pytest.raises(ValueError, match=r"cell-b/cell.json declares an absolute"):
+            generate_manifest.build_manifest(root, "*/cell.json", ["cell-a", "cell-b"])
+
+    def test_build_manifest_rejects_a_symlink_out_of_the_cell(self, tmp_path: Path) -> None:
+        root = self._packaged_cells(tmp_path)
+        link = root / "cell-b" / "linked.json"
+        link.symlink_to(root / "cell-a" / "python_tier1_pycubrid.json")
+        cell_b = json.loads((root / "cell-b" / "cell.json").read_text())
+        cell_b["result_file"] = "linked.json"
+        _write_json(root / "cell-b" / "cell.json", cell_b)
+
+        with pytest.raises(ValueError, match=r"'linked.json', which resolves outside"):
+            generate_manifest.build_manifest(root, "*/cell.json", ["cell-a", "cell-b"])
+
     def test_build_manifest_validates_required_fields(self, tmp_path: Path) -> None:
         results_dir = tmp_path / "results"
         results_dir.mkdir()

@@ -20,7 +20,8 @@ Decisions (``decision`` in the report, with the exit code):
 - ``not_comparable`` (3): a trial pair fails the ``compare_runs.py`` compatibility checks
   (identity, comparison arms, group, operations, units), or one side mixes software or
   benchmark source revisions, or a source revision is not pinned.
-- ``insufficient_evidence`` (0): fewer than ``--min-trials`` independent trials on either side.
+- ``insufficient_evidence`` (0): fewer than ``--min-trials`` independent trials on either side
+  (``--min-trials`` is at least 3; a caller may require more, never fewer).
   Per-operation results are listed as advisory only.
 - ``equivalent`` (0): every operation is within the noise band (``|change| <= --noise``).
 - ``investigate`` (0): some operation moved beyond the noise band, but without a reproduced
@@ -72,11 +73,20 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-VOLATILE_SOFTWARE_KEYS = ("github_run", "benchmark_source_dirty", "verified_versions_file")
+VOLATILE_SOFTWARE_KEYS = (
+    "github_run",
+    "benchmark_source_dirty",
+    "benchmark_event_sha",
+    "verified_versions_file",
+)
 
 
 def _tested_software(software: Mapping[str, object]) -> dict[str, object]:
-    """The software a trial measured, without per-run fields (CI run URL, dirty flag)."""
+    """The software a trial measured, without per-run fields (CI run URL, event SHA, dirty flag).
+
+    The measured revision is ``benchmark_source_sha``; the triggering event's SHA can differ
+    between trials of the same checkout and is not part of what was measured.
+    """
     return {k: v for k, v in software.items() if k not in VOLATILE_SOFTWARE_KEYS}
 
 
@@ -225,6 +235,14 @@ def evaluate(
     fail: float = DEFAULT_FAIL,
     allow_legacy: bool = False,
 ) -> dict[str, object]:
+    if isinstance(min_trials, bool) or not isinstance(min_trials, int):
+        raise ValueError(f"min_trials must be an integer, got {min_trials!r}")
+    if min_trials < DEFAULT_MIN_TRIALS:
+        # The repository rule: a regression claim needs at least three independent trials per
+        # side. Callers may ask for more, never for fewer.
+        raise ValueError(
+            f"min_trials must be at least {DEFAULT_MIN_TRIALS} independent trials, got {min_trials}"
+        )
     errors: list[str] = []
     excluded: list[dict[str, str]] = []
     baseline = _load_side(baseline_dirs, "baseline", errors, excluded)
@@ -315,8 +333,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fail", type=float, default=DEFAULT_FAIL)
     parser.add_argument("--allow-legacy-group-match", action="store_true")
     args = parser.parse_args(argv)
-    if args.min_trials < 1 or not 0 <= args.noise <= args.fail:
-        sys.stderr.write("ERROR: need --min-trials >= 1 and 0 <= --noise <= --fail\n")
+    if args.min_trials < DEFAULT_MIN_TRIALS or not 0 <= args.noise <= args.fail:
+        sys.stderr.write(
+            f"ERROR: need --min-trials >= {DEFAULT_MIN_TRIALS} (independent trials per side) "
+            "and 0 <= --noise <= --fail\n"
+        )
         return 2
 
     report = evaluate(

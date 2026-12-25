@@ -104,7 +104,31 @@ ruff check <changed files>
 ruff format --check <changed files>
 ```
 
-**Go** (Track B): `cd go && gofmt -d .`. The TypeScript suite has no linter configured.
+### Validation by language
+
+The maintained track is Python; Track B (TypeScript, Go, Rust) is research code that only the
+manual `lane=full` workflow runs. Track B checks are offline smoke checks for the files you
+change. They are not pull request gates, and adding one as a gate needs a measured reason (for
+example a Track B change that broke the full suite). Passing them says nothing about a real
+database run or a performance result.
+
+| Track | Declared | Tested in CI | Offline check before a PR |
+| --- | --- | --- | --- |
+| Python (maintained) | 3.11+ (Ruff syntax floor 3.10) | PR checks on 3.12; pinned lanes on 3.11, 3.12 and 3.14; archival lane on 3.10 to 3.12 | `ruff check` and `ruff format --check` on changed files; `pytest tests -q` |
+| TypeScript (Track B) | Node.js 20 | full suite only (Node 20) | `cd typescript && npm ci && npx tsc --noEmit` |
+| Go (Track B) | Go 1.22 (`go.mod`) | full suite only (Go 1.22) | `cd go && gofmt -l . && go vet ./...` |
+| Rust (Track B) | Rust 1.75 (`rust-version`) | full suite only (1.75.0) | `cd rust && cargo fmt --check && cargo check --all-targets` |
+
+**Python versions:** `pyproject.toml` sets Ruff's `target-version = "py310"` only so the archival
+pycubrid 1.0.0 lane, which still runs on Python 3.10, parses. That is a syntax floor, not a
+support claim: maintained support is Python 3.11+, verified by the pinned `representative` and
+`release` lanes (`python/lanes.json`). The offline tests run on 3.12 in the PR `checks` job.
+
+**Known exclusions:** `go/cmd/benchflow_worker/main.go` is not gofmt-formatted yet, and the
+TypeScript suite has no linter, only the type check above. The TypeScript, Go and Rust checks
+are not run by any workflow, and `npm ci`, `go vet` and `cargo check` download dependencies the
+first time. Database-backed Track B tiers (`make tier0-ts`, `make tier0-go`, `make tier0-rust`)
+need the legacy compose stack described above.
 
 ## PR review outcomes
 
@@ -134,6 +158,44 @@ This repository also follows the CUBRID Lab [PR review standard](https://github.
    The responsible maintainer verifies final results and decides on merge.
    For `.github/workflows/bench.yml` and `scripts/file_regression_issue.py`,
    require explicit independent security/write-permissions assessment.
+
+## Temporary code and tooling
+
+Some changes are meant to exist only for a while: a one-time data migration, a debug helper, a
+script that re-plots one experiment, or a workflow that repairs a single bad release. They are
+fine when a permanent change would be heavier than the job. They must not quietly become
+permanent maintenance work.
+
+**When it is justified:** the job happens once or for a bounded period, and a manual command
+or a script outside CI does it. Prefer a command in the PR description or a script under the
+experiment's own folder to a new workflow, scheduled job or large test suite. Add a workflow or
+tests for one-off code only when a mistake would corrupt committed results or published output.
+
+**What the PR must state** (in the description, or in a comment at the top of the file):
+
+- the purpose, in one sentence;
+- the owner who removes it;
+- the local issue that tracks its removal;
+- the removal condition, and a review trigger such as a date or a release.
+
+**Review checklist** for a temporary addition:
+
+- [ ] The four items above are stated, and the removal issue exists.
+- [ ] Nothing permanent (the Makefile, `bench.yml`, `scripts/compare_runs.py`,
+      `scripts/run_provenance.py`, `scripts/regression_evidence.py`) starts depending on it.
+- [ ] Its output is labelled either as a reproducible diagnostic or as a published baseline. A
+      published result still needs a run folder and the rules in `REPRODUCIBILITY.md`.
+- [ ] No scheduled job, required check or new dependency is added only for it.
+
+**What this does not cover:** the comparison, provenance and regression-evidence code, the
+pinned lane tooling, compatibility paths such as the archival pycubrid 1.0.0 lane, reproducible
+tests and diagnostic utilities that are documented in `RUNBOOK.md`. These are permanent and are
+changed through normal PRs.
+
+**Example:** a script that re-plots the 2026-03-27 row-count sweep for one report goes in
+`experiments/row-count-sweep/`, names its owner and a removal issue at the top, reads the raw
+files in that run folder without changing them, and is deleted when the report is published. It
+does not get a Makefile target or a CI job.
 
 ## Reporting Issues
 

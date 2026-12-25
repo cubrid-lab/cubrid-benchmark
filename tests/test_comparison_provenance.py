@@ -6,6 +6,7 @@ import argparse
 import importlib
 import json
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any, cast
@@ -295,6 +296,82 @@ class TestComparator:
             compare_runs._extract_pytest_results(payload)
 
     @pytest.mark.parametrize(
+        ("baseline_value", "candidate_value", "side"),
+        [
+            (100.0, 0.0, "candidate"),
+            (100.0, -50.0, "candidate"),
+            (-100.0, -50.0, "baseline"),
+            (0.0, 100.0, "baseline"),
+        ],
+    )
+    def test_non_positive_throughput_is_invalid_input(
+        self, tmp_path: Path, baseline_value: float, candidate_value: float, side: str
+    ) -> None:
+        ops_b = {"insert": baseline_value, "select": 200.0}
+        ops_c = {"insert": candidate_value, "select": 200.0}
+        baseline = _write_run(tmp_path / "b", role="baseline", identity=_identity(), ops=ops_b)
+        candidate = _write_run(tmp_path / "c", role="candidate", identity=_identity(), ops=ops_c)
+
+        with pytest.raises(ValueError, match=f"non-positive {side} value"):
+            _compare(baseline, candidate)
+
+    def test_overflowing_change_is_rejected_instead_of_serialized(self, tmp_path: Path) -> None:
+        ops_b = {"insert": 1e-300, "select": 200.0}
+        ops_c = {"insert": 1e300, "select": 200.0}
+        baseline = _write_run(tmp_path / "b", role="baseline", identity=_identity(), ops=ops_b)
+        candidate = _write_run(tmp_path / "c", role="candidate", identity=_identity(), ops=ops_c)
+
+        with pytest.raises(ValueError, match="not a finite number"):
+            _compare(baseline, candidate)
+
+    @pytest.mark.parametrize(
+        ("payload_for", "label"),
+        [
+            (lambda value: {"results": {"insert": {"ops_per_sec": value}}}, "custom"),
+            (
+                lambda value: {"benchmarks": [{"name": "insert", "stats": {"ops": value}}]},
+                "pytest-benchmark",
+            ),
+        ],
+    )
+    def test_zero_candidate_is_rejected_in_every_result_format(
+        self, tmp_path: Path, payload_for: Any, label: str
+    ) -> None:
+        baseline = _write_run(tmp_path / "b", role="baseline", identity=_identity(), ops=OPS)
+        candidate = _write_run(tmp_path / "c", role="candidate", identity=_identity(), ops=OPS)
+        for run_dir, value in ((baseline, 100.0), (candidate, 0.0)):
+            (run_dir / "raw" / "results.json").write_text(json.dumps(payload_for(value)))
+
+        with pytest.raises(ValueError, match="non-positive candidate value"):
+            _compare(baseline, candidate)
+
+    def test_cli_reports_non_positive_throughput_as_an_input_error(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        baseline = _write_run(tmp_path / "b", role="baseline", identity=_identity(), ops=OPS)
+        slower = {"insert": 0.0, "select": 200.0}
+        candidate = _write_run(tmp_path / "c", role="candidate", identity=_identity(), ops=slower)
+        out = tmp_path / "report.json"
+        argv = ["compare_runs.py", "--baseline-dir", str(baseline), "--candidate-dir"]
+        argv += [str(candidate), "--output", str(out)]
+        monkeypatch.setattr(sys, "argv", argv)
+
+        # Exit 2 (invalid input), not 1 (regression), and no report with a verdict.
+        assert compare_runs.main() == compare_runs.EXIT_ERROR
+        assert "non-positive candidate value" in capsys.readouterr().err
+        assert not out.exists()
+
+    def test_small_positive_change_still_compares(self, tmp_path: Path) -> None:
+        ops_c = {"insert": 99.0, "select": 201.0}
+        baseline = _write_run(tmp_path / "b", role="baseline", identity=_identity(), ops=OPS)
+        candidate = _write_run(tmp_path / "c", role="candidate", identity=_identity(), ops=ops_c)
+
+        report = _compare(baseline, candidate)
+
+        assert report["summary"]["overall_status"] == "pass"
+        assert [op["percent_change"] for op in report["operations"]] == [-1.0, 0.5]
+
+    @pytest.mark.parametrize(
         ("payload", "message"),
         [
             (
@@ -421,6 +498,78 @@ class TestComparator:
 
         assert compare_runs.main() == compare_runs.EXIT_NOT_COMPARABLE
         assert json.loads(out.read_text())["summary"]["overall_status"] == "not_comparable"
+
+    @pytest.mark.parametrize("option", ["--alert-threshold", "--fail-threshold"])
+    @pytest.mark.parametrize("value", ["nan", "inf", "-inf"])
+    def test_cli_rejects_non_finite_threshold_before_reading_runs(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        option: str,
+        value: str,
+    ) -> None:
+        def _must_not_load(_path: Path) -> object:
+            raise AssertionError("run loaded before the thresholds were validated")
+
+        monkeypatch.setattr(compare_runs, "_load_run", _must_not_load)
+        out = tmp_path / "report.json"
+        argv = ["compare_runs.py", "--baseline-dir", str(tmp_path / "missing-baseline")]
+        argv += ["--candidate-dir", str(tmp_path / "missing-candidate"), "--output", str(out)]
+        argv += [f"{option}={value}"]
+        monkeypatch.setattr(sys, "argv", argv)
+
+        assert compare_runs.main() == compare_runs.EXIT_ERROR
+        assert option in capsys.readouterr().err
+        assert not out.exists()
+
+    @pytest.mark.parametrize(
+        ("thresholds", "message"),
+        [
+            (["--alert-threshold=-1"], "non-negative"),
+            (["--alert-threshold=10", "--fail-threshold=5"], "greater than or equal"),
+        ],
+    )
+    def test_cli_still_rejects_negative_and_inverted_thresholds(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        thresholds: list[str],
+        message: str,
+    ) -> None:
+        out = tmp_path / "report.json"
+        argv = ["compare_runs.py", "--baseline-dir", str(tmp_path / "b"), "--candidate-dir"]
+        argv += [str(tmp_path / "c"), "--output", str(out), *thresholds]
+        monkeypatch.setattr(sys, "argv", argv)
+
+        assert compare_runs.main() == compare_runs.EXIT_ERROR
+        assert message in capsys.readouterr().err
+        assert not out.exists()
+
+    @pytest.mark.parametrize(
+        "thresholds",
+        [
+            ["--alert-threshold=0", "--fail-threshold=0"],
+            ["--alert-threshold=5", "--fail-threshold=5"],
+        ],
+    )
+    def test_cli_accepts_zero_and_equal_finite_thresholds(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, thresholds: list[str]
+    ) -> None:
+        baseline = _write_run(tmp_path / "b", role="baseline", identity=_identity(), ops=OPS)
+        # A 10% speedup passes at any finite threshold; an unchanged result at 0% would
+        # already reach a zero fail threshold, which is the existing boundary semantics.
+        faster = {name: value * 1.1 for name, value in OPS.items()}
+        candidate = _write_run(tmp_path / "c", role="candidate", identity=_identity(), ops=faster)
+        out = tmp_path / "report.json"
+        argv = ["compare_runs.py", "--baseline-dir", str(baseline), "--candidate-dir"]
+        argv += [str(candidate), "--output", str(out), *thresholds]
+        monkeypatch.setattr(sys, "argv", argv)
+
+        assert compare_runs.main() == compare_runs.EXIT_PASS
+        report = json.loads(out.read_text())
+        assert report["summary"]["overall_status"] == "pass"
 
 
 class TestBaselineSelectionAndNightlyDecision:
@@ -624,6 +773,8 @@ class TestCapture:
         monkeypatch.setenv("ImageVersion", "20261005.1")
         monkeypatch.setenv("GITHUB_SHA", "0123456789abcdef")
         monkeypatch.setenv("GITHUB_RUN_ID", "42")
+        monkeypatch.setattr(run_provenance, "_source_sha", lambda: "fe" * 20)
+        monkeypatch.setattr(run_provenance, "_source_dirty", lambda: "false")
         results = tmp_path / "python_tier1.json"
         results.write_text(json.dumps(_results(OPS)), encoding="utf-8")
         out_dir = tmp_path / "candidate"
@@ -660,7 +811,9 @@ class TestCapture:
         assert identity["cubrid_image_digest"] == "sha256:abc"
         assert identity["measurement_protocol"] == "m #1"
         assert meta["comparable_group"] == compare_runs.derive_comparable_group(identity)
-        assert meta["software_under_test"]["benchmark_source_sha"] == "0123456789abcdef"
+        # The measured revision is the checkout; the event SHA is recorded beside it.
+        assert meta["software_under_test"]["benchmark_source_sha"] == "fe" * 20
+        assert meta["software_under_test"]["benchmark_event_sha"] == "0123456789abcdef"
         assert (out_dir / "raw" / "results.json").is_file()
         # The default arm is the role: a plain candidate run measured the candidate condition.
         assert (meta["role"], meta["arm"]) == ("candidate", "candidate")
@@ -684,6 +837,74 @@ class TestCapture:
         ]
         assert run_provenance.main(["capture", *bad]) == 2
         assert not (contradictory / "run.yaml").exists()
+
+    @pytest.mark.parametrize(
+        ("outcome", "expected"),
+        [
+            ("", "false"),
+            (" M scripts/compare_runs.py", "true"),
+            (None, "unknown"),
+        ],
+        ids=["clean", "dirty", "git-failed"],
+    )
+    def test_source_dirty_distinguishes_clean_from_unverified(
+        self, monkeypatch: pytest.MonkeyPatch, outcome: str | None, expected: str
+    ) -> None:
+        monkeypatch.setattr(run_provenance, "_run_checked", lambda *command: outcome)
+
+        assert run_provenance._source_dirty() == expected
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            subprocess.TimeoutExpired(["git", "status"], 30),
+            FileNotFoundError("git"),
+            PermissionError("git"),
+        ],
+        ids=["timeout", "missing-git", "not-executable"],
+    )
+    def test_git_status_that_cannot_run_is_unknown_not_clean(
+        self, monkeypatch: pytest.MonkeyPatch, error: Exception
+    ) -> None:
+        def _raise(*_args: object, **_kwargs: object) -> object:
+            raise error
+
+        monkeypatch.setattr(run_provenance.subprocess, "run", _raise)
+
+        assert run_provenance._source_dirty() == "unknown"
+        assert run_provenance._source_sha() == "unknown"
+
+    def test_git_status_with_a_nonzero_exit_is_unknown(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        failed = subprocess.CompletedProcess(["git"], 128, stdout="", stderr="not a git repo")
+        monkeypatch.setattr(run_provenance.subprocess, "run", lambda *a, **k: failed)
+
+        assert run_provenance._source_dirty() == "unknown"
+
+    def test_source_sha_is_the_checkout_not_the_event(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("GITHUB_SHA", "ab" * 20)
+        monkeypatch.setattr(run_provenance, "_run_checked", lambda *command: "CD" * 20)
+
+        assert run_provenance._source_sha() == "CD" * 20
+
+    def test_unverifiable_checkout_does_not_count_as_clean_evidence(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(run_provenance, "_run_checked", lambda *command: None)
+        software = {
+            "benchmark_source_sha": "ab" * 20,
+            "benchmark_source_dirty": run_provenance._source_dirty(),
+        }
+        evidence = cast(Any, importlib.import_module("regression_evidence"))
+
+        problems = evidence._pinning_problems(
+            [{"run_id": "r1", "software_under_test": software}], "x"
+        )
+
+        assert any("not from a verified clean source tree" in problem for problem in problems)
 
     def test_unmeasured_fields_are_recorded_and_block_comparison(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

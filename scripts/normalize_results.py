@@ -36,13 +36,21 @@ def normalize(pytest_benchmark_json: Mapping[str, object]) -> list[dict[str, obj
     if not isinstance(benchmarks, list):
         raise InvalidBenchmarkStats("input has no pytest-benchmark 'benchmarks' list")
 
-    for entry in benchmarks:
+    # A malformed entry fails the whole conversion: skipping it would return a report that
+    # silently lacks a workload.
+    for index, entry in enumerate(benchmarks):
         if not isinstance(entry, Mapping):
-            continue
-        stats = entry.get("stats", {})
+            raise InvalidBenchmarkStats(
+                f"benchmarks[{index}] is a {type(entry).__name__}, not a benchmark object"
+            )
+        name = entry.get("name")
+        if not isinstance(name, str) or not name:
+            raise InvalidBenchmarkStats(f"benchmarks[{index}] has no benchmark name")
+        stats = entry.get("stats")
         if not isinstance(stats, Mapping):
-            continue
-        name = str(entry.get("name", "unknown"))
+            raise InvalidBenchmarkStats(
+                f"benchmarks[{index}] ({name}) has no 'stats' object, got {type(stats).__name__}"
+            )
         value = throughput(name, stats)
         mean = float(stats["mean"])  # validated by throughput()
 
