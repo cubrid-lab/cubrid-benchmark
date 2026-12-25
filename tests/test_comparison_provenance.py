@@ -6,6 +6,7 @@ import argparse
 import importlib
 import json
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any, cast
@@ -659,6 +660,8 @@ class TestCapture:
         monkeypatch.setenv("ImageVersion", "20261005.1")
         monkeypatch.setenv("GITHUB_SHA", "0123456789abcdef")
         monkeypatch.setenv("GITHUB_RUN_ID", "42")
+        monkeypatch.setattr(run_provenance, "_source_sha", lambda: "fe" * 20)
+        monkeypatch.setattr(run_provenance, "_source_dirty", lambda: "false")
         results = tmp_path / "python_tier1.json"
         results.write_text(json.dumps(_results(OPS)), encoding="utf-8")
         out_dir = tmp_path / "candidate"
@@ -695,7 +698,9 @@ class TestCapture:
         assert identity["cubrid_image_digest"] == "sha256:abc"
         assert identity["measurement_protocol"] == "m #1"
         assert meta["comparable_group"] == compare_runs.derive_comparable_group(identity)
-        assert meta["software_under_test"]["benchmark_source_sha"] == "0123456789abcdef"
+        # The measured revision is the checkout; the event SHA is recorded beside it.
+        assert meta["software_under_test"]["benchmark_source_sha"] == "fe" * 20
+        assert meta["software_under_test"]["benchmark_event_sha"] == "0123456789abcdef"
         assert (out_dir / "raw" / "results.json").is_file()
         # The default arm is the role: a plain candidate run measured the candidate condition.
         assert (meta["role"], meta["arm"]) == ("candidate", "candidate")
@@ -719,6 +724,74 @@ class TestCapture:
         ]
         assert run_provenance.main(["capture", *bad]) == 2
         assert not (contradictory / "run.yaml").exists()
+
+    @pytest.mark.parametrize(
+        ("outcome", "expected"),
+        [
+            ("", "false"),
+            (" M scripts/compare_runs.py", "true"),
+            (None, "unknown"),
+        ],
+        ids=["clean", "dirty", "git-failed"],
+    )
+    def test_source_dirty_distinguishes_clean_from_unverified(
+        self, monkeypatch: pytest.MonkeyPatch, outcome: str | None, expected: str
+    ) -> None:
+        monkeypatch.setattr(run_provenance, "_run_checked", lambda *command: outcome)
+
+        assert run_provenance._source_dirty() == expected
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            subprocess.TimeoutExpired(["git", "status"], 30),
+            FileNotFoundError("git"),
+            PermissionError("git"),
+        ],
+        ids=["timeout", "missing-git", "not-executable"],
+    )
+    def test_git_status_that_cannot_run_is_unknown_not_clean(
+        self, monkeypatch: pytest.MonkeyPatch, error: Exception
+    ) -> None:
+        def _raise(*_args: object, **_kwargs: object) -> object:
+            raise error
+
+        monkeypatch.setattr(run_provenance.subprocess, "run", _raise)
+
+        assert run_provenance._source_dirty() == "unknown"
+        assert run_provenance._source_sha() == "unknown"
+
+    def test_git_status_with_a_nonzero_exit_is_unknown(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        failed = subprocess.CompletedProcess(["git"], 128, stdout="", stderr="not a git repo")
+        monkeypatch.setattr(run_provenance.subprocess, "run", lambda *a, **k: failed)
+
+        assert run_provenance._source_dirty() == "unknown"
+
+    def test_source_sha_is_the_checkout_not_the_event(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("GITHUB_SHA", "ab" * 20)
+        monkeypatch.setattr(run_provenance, "_run_checked", lambda *command: "CD" * 20)
+
+        assert run_provenance._source_sha() == "CD" * 20
+
+    def test_unverifiable_checkout_does_not_count_as_clean_evidence(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(run_provenance, "_run_checked", lambda *command: None)
+        software = {
+            "benchmark_source_sha": "ab" * 20,
+            "benchmark_source_dirty": run_provenance._source_dirty(),
+        }
+        evidence = cast(Any, importlib.import_module("regression_evidence"))
+
+        problems = evidence._pinning_problems(
+            [{"run_id": "r1", "software_under_test": software}], "x"
+        )
+
+        assert any("not from a verified clean source tree" in problem for problem in problems)
 
     def test_unmeasured_fields_are_recorded_and_block_comparison(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

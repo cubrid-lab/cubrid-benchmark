@@ -24,6 +24,7 @@ import importlib.metadata
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -42,15 +43,25 @@ from compare_runs import (  # noqa: E402
     run_arm,
 )
 
+GIT_OBJECT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 DRIVER_PACKAGES = ("pycubrid", "sqlalchemy-cubrid", "SQLAlchemy", "pytest-benchmark")
 
 
-def _run(*command: str) -> str:
+def _run_checked(*command: str) -> str | None:
+    """Return the command's stripped output, or ``None`` if it could not run or failed.
+
+    ``None`` keeps "the command failed" apart from "the command succeeded with no output",
+    which matters for ``git status``: empty output means a clean tree, a failure means unknown.
+    """
     try:
         result = subprocess.run(command, capture_output=True, text=True, timeout=30, check=False)
-    except (FileNotFoundError, subprocess.TimeoutExpired):
-        return ""
-    return result.stdout.strip() if result.returncode == 0 else ""
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def _run(*command: str) -> str:
+    return _run_checked(*command) or ""
 
 
 def _cpu_model() -> str:
@@ -138,12 +149,21 @@ def _package_versions() -> dict[str, str]:
     return versions
 
 
-def _source_sha(env: Mapping[str, str]) -> str:
-    return env.get("GITHUB_SHA") or _run("git", "rev-parse", "HEAD") or UNKNOWN
+def _source_sha() -> str:
+    """The revision actually checked out and measured, not the event's SHA.
+
+    A workflow can check out another ref than the one that triggered it, so ``GITHUB_SHA`` is
+    recorded separately (``benchmark_event_sha``) and never stands in for the checkout.
+    """
+    head = _run_checked("git", "rev-parse", "HEAD")
+    return head if head and GIT_OBJECT_ID.fullmatch(head.lower()) else UNKNOWN
 
 
 def _source_dirty() -> str:
-    status = _run("git", "status", "--porcelain", "--untracked-files=no")
+    """``false`` only when ``git status`` ran and reported no changes; ``unknown`` if it failed."""
+    status = _run_checked("git", "status", "--porcelain", "--untracked-files=no")
+    if status is None:
+        return UNKNOWN
     return "true" if status else "false"
 
 
@@ -255,10 +275,12 @@ def _cmd_capture(args: argparse.Namespace) -> int:
     identity = capture_identity(args, env)
     unknown = [key for key in IDENTITY_KEYS if identity[key] in ("", UNKNOWN)]
     software: dict[str, object] = {
-        "benchmark_source_sha": _source_sha(env),
+        "benchmark_source_sha": _source_sha(),
         "benchmark_source_dirty": _source_dirty(),
         "packages": _package_versions(),
     }
+    if env.get("GITHUB_SHA"):
+        software["benchmark_event_sha"] = env["GITHUB_SHA"]
     if args.versions_file:
         # Verified by python_lanes.py verify-install: a source build records its exact commit,
         # so two commits that report the same version stay distinguishable.
