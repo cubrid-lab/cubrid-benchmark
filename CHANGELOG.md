@@ -111,6 +111,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   no operations, a `total_operations` that does not match the listed operations, or an operation
   without a name, a known status or finite numbers now exits 1 with a diagnostic and prints
   nothing. A `not_comparable` report with no operations still renders its reasons (#97).
+- `scripts/compare_runs.py` now treats a zero or negative baseline or candidate throughput as
+  invalid input (exit 2) instead of giving it a pass, alert or fail verdict, in every result format
+  (normalized list, custom `results`, pytest-benchmark). A change that is not a finite number is
+  rejected instead of being written to the report as `Infinity` (#99).
 - `scripts/wait_for_cubrid.py` now rejects a `--timeout` or `--interval` that is not a finite
   number of seconds greater than zero (exit 2), instead of looping forever on an infinite
   timeout or raising from `time.sleep` on a negative interval. A retry sleep is capped by the

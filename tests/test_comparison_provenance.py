@@ -294,6 +294,82 @@ class TestComparator:
         with pytest.raises(ValueError, match="Ambiguous operation name"):
             compare_runs._extract_pytest_results(payload)
 
+    @pytest.mark.parametrize(
+        ("baseline_value", "candidate_value", "side"),
+        [
+            (100.0, 0.0, "candidate"),
+            (100.0, -50.0, "candidate"),
+            (-100.0, -50.0, "baseline"),
+            (0.0, 100.0, "baseline"),
+        ],
+    )
+    def test_non_positive_throughput_is_invalid_input(
+        self, tmp_path: Path, baseline_value: float, candidate_value: float, side: str
+    ) -> None:
+        ops_b = {"insert": baseline_value, "select": 200.0}
+        ops_c = {"insert": candidate_value, "select": 200.0}
+        baseline = _write_run(tmp_path / "b", role="baseline", identity=_identity(), ops=ops_b)
+        candidate = _write_run(tmp_path / "c", role="candidate", identity=_identity(), ops=ops_c)
+
+        with pytest.raises(ValueError, match=f"non-positive {side} value"):
+            _compare(baseline, candidate)
+
+    def test_overflowing_change_is_rejected_instead_of_serialized(self, tmp_path: Path) -> None:
+        ops_b = {"insert": 1e-300, "select": 200.0}
+        ops_c = {"insert": 1e300, "select": 200.0}
+        baseline = _write_run(tmp_path / "b", role="baseline", identity=_identity(), ops=ops_b)
+        candidate = _write_run(tmp_path / "c", role="candidate", identity=_identity(), ops=ops_c)
+
+        with pytest.raises(ValueError, match="not a finite number"):
+            _compare(baseline, candidate)
+
+    @pytest.mark.parametrize(
+        ("payload_for", "label"),
+        [
+            (lambda value: {"results": {"insert": {"ops_per_sec": value}}}, "custom"),
+            (
+                lambda value: {"benchmarks": [{"name": "insert", "stats": {"ops": value}}]},
+                "pytest-benchmark",
+            ),
+        ],
+    )
+    def test_zero_candidate_is_rejected_in_every_result_format(
+        self, tmp_path: Path, payload_for: Any, label: str
+    ) -> None:
+        baseline = _write_run(tmp_path / "b", role="baseline", identity=_identity(), ops=OPS)
+        candidate = _write_run(tmp_path / "c", role="candidate", identity=_identity(), ops=OPS)
+        for run_dir, value in ((baseline, 100.0), (candidate, 0.0)):
+            (run_dir / "raw" / "results.json").write_text(json.dumps(payload_for(value)))
+
+        with pytest.raises(ValueError, match="non-positive candidate value"):
+            _compare(baseline, candidate)
+
+    def test_cli_reports_non_positive_throughput_as_an_input_error(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        baseline = _write_run(tmp_path / "b", role="baseline", identity=_identity(), ops=OPS)
+        slower = {"insert": 0.0, "select": 200.0}
+        candidate = _write_run(tmp_path / "c", role="candidate", identity=_identity(), ops=slower)
+        out = tmp_path / "report.json"
+        argv = ["compare_runs.py", "--baseline-dir", str(baseline), "--candidate-dir"]
+        argv += [str(candidate), "--output", str(out)]
+        monkeypatch.setattr(sys, "argv", argv)
+
+        # Exit 2 (invalid input), not 1 (regression), and no report with a verdict.
+        assert compare_runs.main() == compare_runs.EXIT_ERROR
+        assert "non-positive candidate value" in capsys.readouterr().err
+        assert not out.exists()
+
+    def test_small_positive_change_still_compares(self, tmp_path: Path) -> None:
+        ops_c = {"insert": 99.0, "select": 201.0}
+        baseline = _write_run(tmp_path / "b", role="baseline", identity=_identity(), ops=OPS)
+        candidate = _write_run(tmp_path / "c", role="candidate", identity=_identity(), ops=ops_c)
+
+        report = _compare(baseline, candidate)
+
+        assert report["summary"]["overall_status"] == "pass"
+        assert [op["percent_change"] for op in report["operations"]] == [-1.0, 0.5]
+
     def test_cli_exit_code_for_not_comparable(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
