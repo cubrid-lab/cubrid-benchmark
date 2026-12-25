@@ -102,6 +102,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   pytest-benchmark 5.3.0 reads, so every scheduled run since 2026-11-08 failed while collecting
   `python/bench_pycubrid.py`. pytest-benchmark stays at 5.3.0, so the measured comparison identity
   (which records pytest-benchmark, not pytest) is unchanged (#79).
+- `scripts/compare_runs.py` now rejects a non-finite `--alert-threshold` or `--fail-threshold`
+  (`nan`, `inf`, `-inf`) with exit 2 before it reads either run. NaN passed the existing
+  non-negative and ordering checks and classified every slowdown as neutral, and an infinite
+  threshold was written to the report as non-standard JSON (#96).
 - `scripts/wait_for_cubrid.py` now rejects a `--timeout` or `--interval` that is not a finite
   number of seconds greater than zero (exit 2), instead of looping forever on an infinite
   timeout or raising from `time.sleep` on a negative interval. A retry sleep is capped by the

@@ -770,6 +770,15 @@ def main() -> int:
     parser = build_parser()
     args = parser.parse_args()
 
+    for option, value in (
+        ("--alert-threshold", args.alert_threshold),
+        ("--fail-threshold", args.fail_threshold),
+    ):
+        # NaN passes both checks below (every comparison with it is false) and would classify
+        # any slowdown as neutral; an infinite threshold would be written as non-standard JSON.
+        if not math.isfinite(value):
+            sys.stderr.write(f"{option} must be a finite number of percent, got {value}\n")
+            return EXIT_ERROR
     if args.alert_threshold < 0 or args.fail_threshold < 0:
         sys.stderr.write("Thresholds must be non-negative\n")
         return EXIT_ERROR
