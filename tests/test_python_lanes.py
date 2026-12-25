@@ -46,7 +46,7 @@ class TestPlan:
         pins = python_lanes.read_pins(ROOT / cells[0]["constraints"])
 
         # The benchmark plugin is pinned too, so it cannot float with python/requirements.txt.
-        assert pins == {"pycubrid": "1.0.0", "pytest-benchmark": "5.3.0"}
+        assert pins == {"pycubrid": "1.0.0", "pytest-benchmark": "5.3.0", "pytest": "9.1.1"}
         assert {cell["python"] for cell in cells} == {"3.10", "3.11", "3.12"}
 
     def test_archival_lane_rejects_a_pycubrid_source_override(
@@ -128,7 +128,26 @@ class TestPins:
     def test_current_pins_are_exact(self) -> None:
         pins = python_lanes.read_pins(ROOT / "python" / "constraints-current.txt")
 
-        assert set(pins) == {"pycubrid", "sqlalchemy-cubrid", "sqlalchemy", "pytest-benchmark"}
+        assert set(pins) == {
+            "pycubrid",
+            "sqlalchemy-cubrid",
+            "sqlalchemy",
+            "pytest-benchmark",
+            "pytest",
+        }
+
+    def test_every_lane_pins_pytest_with_its_benchmark_plugin(self) -> None:
+        # pytest-benchmark 5.3.0 reads pytest's private Function._nodeid, which pytest 9.2.0
+        # removed, so the scheduled lane failed at collection while the unpinned PR checks
+        # passed (#79). A lane that pins the plugin must pin pytest too, so a new pytest
+        # release cannot break collection or change the measured stack unnoticed.
+        lanes = python_lanes.load_lanes()["lanes"]
+        files = {lane["constraints"] for lane in lanes.values()}
+        assert files
+        for name in sorted(files):
+            pins = python_lanes.read_pins(ROOT / name)
+            assert "pytest-benchmark" in pins, name
+            assert "pytest" in pins, f"{name} pins pytest-benchmark but not pytest"
 
     @pytest.mark.parametrize("line", ["pycubrid>=1.12", "pycubrid", "pycubrid==1.12.0,<2"])
     def test_non_exact_pins_are_rejected(self, tmp_path: Path, line: str) -> None:

@@ -385,6 +385,78 @@ class TestComparator:
         assert compare_runs.main() == compare_runs.EXIT_NOT_COMPARABLE
         assert json.loads(out.read_text())["summary"]["overall_status"] == "not_comparable"
 
+    @pytest.mark.parametrize("option", ["--alert-threshold", "--fail-threshold"])
+    @pytest.mark.parametrize("value", ["nan", "inf", "-inf"])
+    def test_cli_rejects_non_finite_threshold_before_reading_runs(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        option: str,
+        value: str,
+    ) -> None:
+        def _must_not_load(_path: Path) -> object:
+            raise AssertionError("run loaded before the thresholds were validated")
+
+        monkeypatch.setattr(compare_runs, "_load_run", _must_not_load)
+        out = tmp_path / "report.json"
+        argv = ["compare_runs.py", "--baseline-dir", str(tmp_path / "missing-baseline")]
+        argv += ["--candidate-dir", str(tmp_path / "missing-candidate"), "--output", str(out)]
+        argv += [f"{option}={value}"]
+        monkeypatch.setattr(sys, "argv", argv)
+
+        assert compare_runs.main() == compare_runs.EXIT_ERROR
+        assert option in capsys.readouterr().err
+        assert not out.exists()
+
+    @pytest.mark.parametrize(
+        ("thresholds", "message"),
+        [
+            (["--alert-threshold=-1"], "non-negative"),
+            (["--alert-threshold=10", "--fail-threshold=5"], "greater than or equal"),
+        ],
+    )
+    def test_cli_still_rejects_negative_and_inverted_thresholds(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        thresholds: list[str],
+        message: str,
+    ) -> None:
+        out = tmp_path / "report.json"
+        argv = ["compare_runs.py", "--baseline-dir", str(tmp_path / "b"), "--candidate-dir"]
+        argv += [str(tmp_path / "c"), "--output", str(out), *thresholds]
+        monkeypatch.setattr(sys, "argv", argv)
+
+        assert compare_runs.main() == compare_runs.EXIT_ERROR
+        assert message in capsys.readouterr().err
+        assert not out.exists()
+
+    @pytest.mark.parametrize(
+        "thresholds",
+        [
+            ["--alert-threshold=0", "--fail-threshold=0"],
+            ["--alert-threshold=5", "--fail-threshold=5"],
+        ],
+    )
+    def test_cli_accepts_zero_and_equal_finite_thresholds(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, thresholds: list[str]
+    ) -> None:
+        baseline = _write_run(tmp_path / "b", role="baseline", identity=_identity(), ops=OPS)
+        # A 10% speedup passes at any finite threshold; an unchanged result at 0% would
+        # already reach a zero fail threshold, which is the existing boundary semantics.
+        faster = {name: value * 1.1 for name, value in OPS.items()}
+        candidate = _write_run(tmp_path / "c", role="candidate", identity=_identity(), ops=faster)
+        out = tmp_path / "report.json"
+        argv = ["compare_runs.py", "--baseline-dir", str(baseline), "--candidate-dir"]
+        argv += [str(candidate), "--output", str(out), *thresholds]
+        monkeypatch.setattr(sys, "argv", argv)
+
+        assert compare_runs.main() == compare_runs.EXIT_PASS
+        report = json.loads(out.read_text())
+        assert report["summary"]["overall_status"] == "pass"
+
 
 class TestBaselineSelectionAndNightlyDecision:
     def _decide(self, tmp_path: Path, candidate: Path, search: Path) -> dict[str, str]:
