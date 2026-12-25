@@ -126,7 +126,9 @@ and pins live in `python/lanes.json` and `python/constraints-current.txt`. A
 instead of the pinned release, and `python_lanes.py verify-install` checks the installed commit.
 The `archival` lane (`"source_override": false` in `python/lanes.json`) rejects that input in the
 `plan` job, before any cell installs. Its constraints (`python/constraints-archival-1.0.0.txt`)
-pin pytest-benchmark as well as pycubrid 1.0.0. Each captured run folder holds its verified
+pin pytest-benchmark as well as pycubrid 1.0.0. Every lane's constraints file pins pytest next to
+pytest-benchmark, because the plugin uses pytest internals: pytest-benchmark 5.3.0 fails to collect
+benchmarks under pytest 9.2.0 (`'Function' object has no attribute '_nodeid'`). Each captured run folder holds its verified
 `raw/versions.json`, which `run.yaml` names as `verified_versions_file`.
 
 Failure handling:

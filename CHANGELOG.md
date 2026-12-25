@@ -96,6 +96,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   decision, not a claim about MySQL or PyMySQL performance.
 
 ### Fixed
+- Pin `pytest==9.1.1` in `python/constraints-current.txt` and
+  `python/constraints-archival-1.0.0.txt`. The pinned lanes installed the newest pytest next to
+  `pytest-benchmark==5.3.0`, and pytest 9.2.0 removed the private `Function._nodeid` that
+  pytest-benchmark 5.3.0 reads, so every scheduled run since 2026-11-08 failed while collecting
+  `python/bench_pycubrid.py`. pytest-benchmark stays at 5.3.0, so the measured comparison identity
+  (which records pytest-benchmark, not pytest) is unchanged (#79).
 - `scripts/wait_for_cubrid.py` now rejects a `--timeout` or `--interval` that is not a finite
   number of seconds greater than zero (exit 2), instead of looping forever on an infinite
   timeout or raising from `time.sleep` on a negative interval. A retry sleep is capped by the
