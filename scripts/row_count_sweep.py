@@ -12,7 +12,6 @@ from pathlib import Path
 import pycubrid
 from pycubrid.connection import Connection
 
-
 ROW_COUNTS = [100, 500, 1000, 5000, 10000]
 
 
@@ -45,33 +44,62 @@ def compute_stats(times_ns: list[int]) -> dict:
     }
 
 
-def setup_table(conn: Connection, row_count: int) -> None:
-    cur = conn.cursor()
-    cur.execute("DROP TABLE IF EXISTS bench_sweep")
-    cur.execute("""
-        CREATE TABLE bench_sweep (
-            id INT PRIMARY KEY,
-            name VARCHAR(100) NOT NULL,
-            email VARCHAR(200) NOT NULL,
-            age INT NOT NULL
-        )
-    """)
-    conn.commit()
+def _close_cursor_safely(cur, has_active_error: bool) -> None:
+    """Close cursor; suppress close failure only if an operation error is already active."""
+    try:
+        cur.close()
+    except Exception as close_err:
+        if has_active_error:
+            print(f"[CLEANUP ERROR] cursor close failed: {close_err}", flush=True)
+        else:
+            raise
 
-    for i in range(1, row_count + 1):
-        cur.execute(
-            "INSERT INTO bench_sweep (id, name, email, age) VALUES (?, ?, ?, ?)",
-            (i, f"user_{i}", f"user_{i}@example.com", 20 + (i % 50)),
-        )
-    conn.commit()
-    cur.close()
+
+def setup_table(
+    conn: Connection,
+    row_count: int,
+    on_table_created=None,
+) -> None:
+    cur = conn.cursor()
+    active_error = False
+    try:
+        cur.execute("DROP TABLE IF EXISTS bench_sweep")
+        cur.execute("""
+            CREATE TABLE bench_sweep (
+                id INT PRIMARY KEY,
+                name VARCHAR(100) NOT NULL,
+                email VARCHAR(200) NOT NULL,
+                age INT NOT NULL
+            )
+        """)
+        conn.commit()
+        if on_table_created is not None:
+            on_table_created()
+
+        for i in range(1, row_count + 1):
+            cur.execute(
+                "INSERT INTO bench_sweep (id, name, email, age) VALUES (?, ?, ?, ?)",
+                (i, f"user_{i}", f"user_{i}@example.com", 20 + (i % 50)),
+            )
+        conn.commit()
+    except BaseException:
+        active_error = True
+        raise
+    finally:
+        _close_cursor_safely(cur, active_error)
 
 
 def teardown_table(conn: Connection) -> None:
     cur = conn.cursor()
-    cur.execute("DROP TABLE IF EXISTS bench_sweep")
-    conn.commit()
-    cur.close()
+    active_error = False
+    try:
+        cur.execute("DROP TABLE IF EXISTS bench_sweep")
+        conn.commit()
+    except BaseException:
+        active_error = True
+        raise
+    finally:
+        _close_cursor_safely(cur, active_error)
 
 
 def bench_select_fetch(conn: Connection, row_count: int, iterations: int, warmup: int) -> dict:
@@ -82,28 +110,30 @@ def bench_select_fetch(conn: Connection, row_count: int, iterations: int, warmup
 
     for i in range(warmup + iterations):
         cur = conn.cursor()
+        active_error = False
+        try:
+            t0 = time.perf_counter_ns()
+            cur.execute(query)
+            t1 = time.perf_counter_ns()
 
-        t0 = time.perf_counter_ns()
-        cur.execute(query)
-        t1 = time.perf_counter_ns()
+            rows = cur.fetchall()
+            t2 = time.perf_counter_ns()
 
-        rows = cur.fetchall()
-        t2 = time.perf_counter_ns()
+            assert len(rows) == row_count, f"Expected {row_count} rows, got {len(rows)}"
 
-        cur.close()
-
-        assert len(rows) == row_count, f"Expected {row_count} rows, got {len(rows)}"
-
-        if i >= warmup:
-            execute_times.append(t1 - t0)
-            fetch_times.append(t2 - t1)
+            if i >= warmup:
+                execute_times.append(t1 - t0)
+                fetch_times.append(t2 - t1)
+        except BaseException:
+            active_error = True
+            raise
+        finally:
+            _close_cursor_safely(cur, active_error)
 
     return {
         "execute": compute_stats(execute_times),
         "fetch": compute_stats(fetch_times),
-        "total": compute_stats(
-            [e + f for e, f in zip(execute_times, fetch_times)]
-        ),
+        "total": compute_stats([e + f for e, f in zip(execute_times, fetch_times)]),
     }
 
 
@@ -141,50 +171,97 @@ def main() -> None:
     if args.max_rows < ROW_COUNTS[0]:
         parser.error(f"--max-rows must be at least {ROW_COUNTS[0]}")
 
-    conn = Connection(host=args.host, port=args.port, database=args.db,
-                      user=args.user, password=args.password)
-    conn.autocommit = False
+    conn = None
+    bench_sweep_created = False
+    original_error: Exception | None = None
+    results: dict | None = None
 
-    print(f"Setting up table with {args.max_rows} rows...")
-    setup_table(conn, args.max_rows)
+    def _mark_created() -> None:
+        nonlocal bench_sweep_created
+        bench_sweep_created = True
 
-    results: dict = {
-        "metadata": {
-            "tool": "row_count_sweep.py",
-            "pycubrid_version": _get_pycubrid_version(),
-            "python_version": _get_python_version(),
-            "iterations": args.iterations,
-            "warmup": args.warmup,
-            "timer": "time.perf_counter_ns()",
-            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-        },
-        "sweep": {},
-    }
+    cleanup_errors: list[str] = []
 
-    row_counts = [rc for rc in ROW_COUNTS if rc <= args.max_rows]
+    try:
+        conn = Connection(
+            host=args.host,
+            port=args.port,
+            database=args.db,
+            user=args.user,
+            password=args.password,
+        )
+        conn.autocommit = False
 
-    for rc in row_counts:
-        print(f"  Benchmarking {rc:>5d} rows ({args.iterations} iterations)...")
-        sweep_result = bench_select_fetch(conn, rc, args.iterations, args.warmup)
-        results["sweep"][str(rc)] = sweep_result
+        print(f"Setting up table with {args.max_rows} rows...")
+        setup_table(conn, args.max_rows, on_table_created=_mark_created)
+        bench_sweep_created = True
 
-    teardown_table(conn)
-    conn.close()
+        results = {
+            "metadata": {
+                "tool": "row_count_sweep.py",
+                "pycubrid_version": _get_pycubrid_version(),
+                "python_version": _get_python_version(),
+                "iterations": args.iterations,
+                "warmup": args.warmup,
+                "timer": "time.perf_counter_ns()",
+                "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            },
+            "sweep": {},
+        }
 
-    output_path = Path(args.output)
-    output_path.write_text(json.dumps(results, indent=2) + "\n")
-    print(f"\nResults written to {output_path}")
+        row_counts = [rc for rc in ROW_COUNTS if rc <= args.max_rows]
 
-    print("\n--- Row-Count Sweep Summary ---")
-    print(f"{'Rows':>6s}  {'Execute (ms)':>13s}  {'Fetch (ms)':>11s}  {'Total (ms)':>11s}  {'ms/row':>8s}")
-    print("-" * 60)
-    for rc_str, data in results["sweep"].items():
-        rc = int(rc_str)
-        exe = data["execute"]["mean_ms"]
-        fetch = data["fetch"]["mean_ms"]
-        total = data["total"]["mean_ms"]
-        per_row = fetch / rc * 1000 if rc > 0 else 0
-        print(f"{rc:>6d}  {exe:>13.3f}  {fetch:>11.3f}  {total:>11.3f}  {per_row:>7.3f}µs")
+        for rc in row_counts:
+            print(f"  Benchmarking {rc:>5d} rows ({args.iterations} iterations)...")
+            sweep_result = bench_select_fetch(conn, rc, args.iterations, args.warmup)
+            results["sweep"][str(rc)] = sweep_result
+    except Exception as e:
+        original_error = e
+        print(f"\n[ERROR] Benchmark failed: {e}", flush=True)
+    finally:
+        if bench_sweep_created and conn is not None:
+            try:
+                teardown_table(conn)
+            except Exception as cleanup_e:
+                cleanup_errors.append(str(cleanup_e))
+                print(
+                    f"[CLEANUP ERROR] teardown_table failed: {cleanup_e}",
+                    flush=True,
+                )
+
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception as close_e:
+                cleanup_errors.append(str(close_e))
+                print(
+                    f"[CLEANUP ERROR] connection close failed: {close_e}",
+                    flush=True,
+                )
+
+    if original_error is not None:
+        raise original_error
+    if cleanup_errors:
+        raise RuntimeError(f"Cleanup failed: {cleanup_errors[0]}")
+
+    if results is not None:
+        output_path = Path(args.output)
+        output_path.write_text(json.dumps(results, indent=2) + "\n")
+        print(f"\nResults written to {output_path}")
+
+        print("\n--- Row-Count Sweep Summary ---")
+        print(
+            f"{'Rows':>6s}  {'Execute (ms)':>13s}  {'Fetch (ms)':>11s}  "
+            f"{'Total (ms)':>11s}  {'ms/row':>8s}"
+        )
+        print("-" * 60)
+        for rc_str, data in results["sweep"].items():
+            rc = int(rc_str)
+            exe = data["execute"]["mean_ms"]
+            fetch = data["fetch"]["mean_ms"]
+            total = data["total"]["mean_ms"]
+            per_row = fetch / rc * 1000 if rc > 0 else 0
+            print(f"{rc:>6d}  {exe:>13.3f}  {fetch:>11.3f}  {total:>11.3f}  {per_row:>7.3f}µs")
 
 
 if __name__ == "__main__":
