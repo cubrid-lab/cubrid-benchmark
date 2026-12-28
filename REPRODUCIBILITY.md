@@ -41,9 +41,10 @@ The Go, TypeScript and Rust research suites and `make all` use this stack:
 ### Retired MySQL comparison
 
 Until December 2026 this repository could also run MySQL 8.0 next to CUBRID. Every maintained
-command, workflow job, driver dependency and scenario is now CUBRID-only, and
-`tests/test_cubrid_only_lanes.py` rejects a new one that is not. The recorded results are unchanged
-in `experiments/baseline-multilang` and `experiments/benchforge-pycubrid-vs-pymysql`. They stay
+command, workflow job, driver dependency and scenario is now CUBRID-only.
+`tests/test_cubrid_only_lanes.py` rejects the other databases, drivers, images and URLs that it
+lists; one that is not on its list still needs a reviewer. The recorded results are unchanged in
+`experiments/baseline-multilang` and `experiments/benchforge-pycubrid-vs-pymysql`. They stay
 historical and are not a statement about current versions.
 
 The last revision with the runnable MySQL modules, schema, Compose service and scenarios is

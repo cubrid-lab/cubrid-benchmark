@@ -20,9 +20,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   another database.
 - `make tier0-go` runs its smoke test. The old filter, `TestTier0`, matched no test, so the target
   passed without connecting.
-- `tests/test_cubrid_only_lanes.py` scans everything a lane can run and fails on another database's
-  driver, image, URL or settings. The pull request checks now also run for changes to `docker/`,
-  `go/`, `rust/`, `scenarios/`, `schema/` and `typescript/`.
+- `tests/test_cubrid_only_lanes.py` scans the files that a lane can run and fails on the drivers,
+  images, URLs and settings of other databases that it lists. The pull request checks now also run
+  for changes to `docker/`, `go/`, `rust/`, `scenarios/`, `schema/` and `typescript/`.
 - Use the current organization name everywhere: "CUBRID Lab" in prose and the license, and
   `cubrid-lab` in URLs (repository links, the Rust `cubrid-rs` git dependency at the same pinned
   rev, and the `benchforge_v2.json` schema `$id`). The Go benchmark module path is now
