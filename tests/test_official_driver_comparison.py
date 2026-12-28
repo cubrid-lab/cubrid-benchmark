@@ -163,7 +163,10 @@ def _worker(*keys: str, value: Any) -> Change:
     return change
 
 
-@pytest.mark.parametrize("samples", [[-5, 10], [0], ["5"], [True], [float("nan")], {"a": 1}])
+@pytest.mark.parametrize(
+    "samples",
+    [[-5, 10], [0], ["5"], [True], [float("nan")], [-(10**309)], [10**309], {"a": 1}],
+)
 def test_samples_must_be_positive_durations(tmp_path: Path, samples: Any) -> None:
     change = _set("cubriddb_t1.json", "results", "select_pk", "samples_ns", value=samples)
     run_dir = _run(tmp_path, change)
@@ -182,9 +185,36 @@ def test_a_refused_report_replaces_an_earlier_measured_one(tmp_path: Path) -> No
     assert _report(run_dir)["status"] == "not_measured"
 
 
+def _second_entry_without_samples(files: dict[str, dict[str, Any]]) -> None:
+    """Put an empty entry before the valid one for the same number of workers."""
+    entries = files["cubriddb_t1.json"]["concurrency"]
+    empty = copy.deepcopy(entries[0])
+    empty["round_wall"]["samples_ns"] = []
+    entries.insert(0, empty)
+
+
+def _without(*keys: str) -> Change:
+    def change(files: dict[str, dict[str, Any]]) -> None:
+        target = files["drivers.json"]
+        for key in keys[:-1]:
+            target = target[key]
+        del target[keys[-1]]
+
+    return change
+
+
 @pytest.mark.parametrize(
     ("change", "reason"),
     [
+        (_second_entry_without_samples, "no valid samples for 1 workers"),
+        (_without("found", "cubriddb", "metadata_version"), "drivers.json is incomplete"),
+        (_without("found", "pycubrid", "commit"), "drivers.json is incomplete"),
+        (
+            _set(
+                "cubriddb_t1.json", "metadata", "environment", "loadavg_at_start", value=[10**400]
+            ),
+            "a trial file is incomplete",
+        ),
         (lambda f: f.pop("cubriddb_t2.json"), "cubriddb: trials [1, 3]"),
         (
             lambda f: [f.pop(f"cubriddb_t{n}.json") for n in (1, 2, 3)],
@@ -404,10 +434,30 @@ def test_container_image_is_the_one_behind_the_measured_port(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _docker(monkeypatch)
-    assert odc.container_image("bench", "localhost", 33114) == "cubrid/cubrid:11.4"
-    for host, port in (("localhost", 33000), ("db.example.com", 33114)):
+    assert odc.container_image("bench", "127.0.0.1", 33114) == "cubrid/cubrid:11.4"
+    for host, port in (("127.0.0.1", 33000), ("db.example.com", 33114), ("::1", 33114)):
         with pytest.raises(odc.NotMeasured, match="does not publish"):
             odc.container_image("bench", host, port)
+
+
+def test_containers_on_other_loopback_addresses_are_told_apart(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for bound, accepted in (
+        ("127.0.0.1", ("127.0.0.1",)),
+        ("127.0.0.2", ()),
+        ("::1", ("::1",)),
+        ("0.0.0.0", ("127.0.0.1",)),
+        ("::", ("::1",)),
+    ):
+        ports = {"33000/tcp": [{"HostIp": bound, "HostPort": "33114"}]}
+        _docker(monkeypatch, ports=json.dumps(ports))
+        for host in ("127.0.0.1", "::1", "localhost"):
+            if host in accepted:
+                assert odc.container_image("bench", host, 33114) == "cubrid/cubrid:11.4"
+            else:
+                with pytest.raises(odc.NotMeasured, match="does not publish"):
+                    odc.container_image("bench", host, 33114)
 
 
 @pytest.mark.parametrize(
@@ -418,14 +468,14 @@ def test_unknown_image_ids_are_refused(
 ) -> None:
     _docker(monkeypatch, **answers)
     with pytest.raises(odc.NotMeasured, match="cannot tell which image"):
-        odc.container_image("bench", "localhost", 33114)
+        odc.container_image("bench", "127.0.0.1", 33114)
 
 
 def test_unpublished_container_port_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     for ports in ("", "null", "{}", '{"33000/tcp": null}'):
         _docker(monkeypatch, ports=ports)
         with pytest.raises(odc.NotMeasured, match="does not publish"):
-            odc.container_image("bench", "localhost", 33114)
+            odc.container_image("bench", "127.0.0.1", 33114)
 
 
 def _identity() -> dict[str, object]:

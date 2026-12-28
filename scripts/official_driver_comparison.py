@@ -26,7 +26,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import math
 import platform
 import re
 import shlex
@@ -50,7 +49,8 @@ COMMIT = re.compile(r"[0-9a-f]{40}")
 MIN_TRIALS = 3
 PROBE_TIMEOUT = 60
 CAS_PORT = "33000/tcp"
-LOOPBACK = ("localhost", "127.0.0.1", "::1")
+# The addresses that a published port is bound to when it answers on a loopback address.
+BOUND_TO = {"127.0.0.1": ("127.0.0.1", "0.0.0.0", ""), "::1": ("::1", "::", "")}
 WORKERS = (1, 8, 32)
 
 # Cases with the same API call, inputs and commit policy on both sides.
@@ -202,8 +202,11 @@ def container_image(name: str, host: str, port: int) -> str:
         "docker", "inspect", "--format", "{{json .NetworkSettings.Ports}}", name
     )
     bindings = (json.loads(ports or "{}") or {}).get(CAS_PORT) or []
-    if host not in LOOPBACK or str(port) not in [b.get("HostPort") for b in bindings]:
-        raise NotMeasured([f"container {name!r} does not publish CUBRID on {host}:{port}"])
+    if not any(
+        b.get("HostIp") in BOUND_TO.get(host, ()) and b.get("HostPort") == str(port)
+        for b in bindings
+    ):
+        raise NotMeasured([f"container {name!r} does not publish CUBRID on {host} port {port}"])
     return image
 
 
@@ -223,7 +226,8 @@ def load_plan(run_dir: Path) -> dict[str, Any]:
     try:
         identity_problems(plan["found"], plan["expected"][PYCUBRID], plan["expected"][CUBRIDDB])
         for side in SIDES:
-            plan["found"][side]["module"]
+            found = plan["found"][side]
+            found["module"], found["metadata_version"], driver_commit(side, found)
         plan["prepared_batch"]
         int(plan["trials"])
         if plan.get("found_after", plan["found"]) != plan["found"]:
@@ -245,7 +249,7 @@ def _durations(samples: Any) -> bool:
     return (
         isinstance(samples, list)
         and bool(samples)
-        and all(type(s) in (int, float) and math.isfinite(s) and s > 0 for s in samples)
+        and all(type(s) in (int, float) and 0 < s <= sys.float_info.max for s in samples)
     )
 
 
@@ -265,17 +269,14 @@ def _one_trial_problems(
     for case in required:
         if not _durations(trial["results"].get(case, {}).get("samples_ns")):
             problems.append(f"{name}: no valid samples for {case}")
-    threads = {
-        entry["concurrency"]: entry
-        for entry in trial["concurrency"]
-        if entry["mode"] == "sync-threads"
-    }
+    threads = [entry for entry in trial["concurrency"] if entry["mode"] == "sync-threads"]
     for workers in WORKERS:
-        entry = threads.get(workers)
-        if entry is None or not (
+        entries = [entry for entry in threads if entry["concurrency"] == workers]
+        if len(entries) != 1 or not all(
             _durations(entry["round_wall"]["samples_ns"])
             and _durations([entry["queries_per_round"]])
             and _durations([entry["query_latency"]["stats"][k] for k in ("median_ms", "p95_ms")])
+            for entry in entries
         ):
             problems.append(f"{name}: no valid samples for {workers} workers")
     env = meta["environment"]
@@ -315,7 +316,7 @@ def trial_problems(
                     "CPU": [env["cpu"], env["cpu_count"]],
                     "kernel": env["kernel"],
                 }
-            except (KeyError, TypeError, AttributeError, IndexError) as exc:
+            except (KeyError, TypeError, AttributeError, IndexError, OverflowError) as exc:
                 problems.append(f"{side}: a trial file is incomplete: {exc!r}")
                 continue
             for key, value in same.items():
@@ -741,7 +742,7 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="add pycubrid's executemany(..., prepared=True) as its own table",
     )
-    run.add_argument("--host", default="localhost")
+    run.add_argument("--host", default="127.0.0.1", help="loopback address, not a name")
     run.add_argument("--port", type=int, default=33000)
     run.add_argument("--db", default="testdb")
     run.add_argument("--user", default="dba")
