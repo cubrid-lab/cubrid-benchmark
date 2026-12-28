@@ -53,8 +53,8 @@ virtual machine. Ratios are pycubrid time divided by CUBRIDdb time.
 ### Limits
 
 - The host is a shared virtual machine with 4 CPUs, and the server ran on it too. The absolute
-  times are not transferable. The load average before a trial was between 1.5 and 8.0, partly
-  from the trial before it.
+  times are not transferable. The 1-minute load average at the end of a trial was between 1.5 and
+  8.0. That includes the trial itself; the load before a trial was not recorded.
 - The threads case measures Python threads in one process. Separate processes were not measured.
 - Peak memory is not a like-for-like comparison: the pycubrid process also runs the fetch size and
   asyncio cases.
@@ -83,3 +83,8 @@ python scripts/official_driver_comparison.py run \
 `--pycubrid` also takes a 40-character commit of a pycubrid that was installed from Git.
 `python scripts/official_driver_comparison.py report <run-dir>` builds the report again from the
 raw files.
+
+A new run records its own command, without the password, and the host's name and memory in
+`run.yaml`. The first run, 2026-12-28, was made before that: it used the options above and
+`--fixed-host cloud-sandbox-vm`, and its memory size is not known. The first run of a comparable
+group is the baseline, and later ones are recorded as candidates of it.

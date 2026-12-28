@@ -26,7 +26,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
+import platform
 import re
+import shlex
 import subprocess
 import sys
 from collections.abc import Mapping
@@ -45,6 +48,9 @@ PYCUBRID, CUBRIDDB = "pycubrid", "cubriddb"
 SIDES = (PYCUBRID, CUBRIDDB)
 COMMIT = re.compile(r"[0-9a-f]{40}")
 MIN_TRIALS = 3
+PROBE_TIMEOUT = 60
+CAS_PORT = "33000/tcp"
+LOOPBACK = ("localhost", "127.0.0.1", "::1")
 WORKERS = (1, 8, 32)
 
 # Cases with the same API call, inputs and commit policy on both sides.
@@ -127,8 +133,13 @@ def probe(python: str, side: str, server: Mapping[str, Any]) -> dict[str, Any]:
         server["password"],
     ]
     try:
-        done = subprocess.run(command, capture_output=True, text=True, timeout=60, check=False)
-    except (OSError, subprocess.TimeoutExpired) as exc:
+        done = subprocess.run(
+            command, capture_output=True, text=True, timeout=PROBE_TIMEOUT, check=False
+        )
+    except subprocess.TimeoutExpired:
+        # Its text repeats the command, which holds the password.
+        raise NotMeasured([f"{side}: no answer within {PROBE_TIMEOUT} seconds"]) from None
+    except OSError as exc:
         raise NotMeasured([f"{side}: the interpreter could not run: {exc}"]) from exc
     if done.returncode != 0:
         reason = (done.stderr.strip().splitlines() or ["no output"])[-1]
@@ -173,72 +184,142 @@ def identity_problems(
     return problems
 
 
-def container_image(name: str) -> str:
+def driver_commit(side: str, found: Mapping[str, Any]) -> str:
+    """The build that a trial records for its driver."""
+    if side == CUBRIDDB:
+        return str((found["build"] or {}).get("commit"))
+    return found["commit"] or f"pypi:{found['version']}"
+
+
+def container_image(name: str, host: str, port: int) -> str:
+    """The image of the container, once it is known to serve the measured endpoint."""
     image = run_provenance._run("docker", "inspect", "--format", "{{.Config.Image}}", name)
     used = run_provenance._run("docker", "inspect", "--format", "{{.Image}}", name)
     tagged = run_provenance._run("docker", "image", "inspect", "--format", "{{.Id}}", image)
-    if not image or used != tagged:
+    if not image or not used or used != tagged:
         raise NotMeasured([f"cannot tell which image container {name!r} runs"])
+    ports = run_provenance._run(
+        "docker", "inspect", "--format", "{{json .NetworkSettings.Ports}}", name
+    )
+    bindings = (json.loads(ports or "{}") or {}).get(CAS_PORT) or []
+    if host not in LOOPBACK or str(port) not in [b.get("HostPort") for b in bindings]:
+        raise NotMeasured([f"container {name!r} does not publish CUBRID on {host}:{port}"])
     return image
 
 
 # --------------------------------------------------------------------------- report
 
 
+def _read(path: Path) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise NotMeasured([f"{path.name} is missing or not valid JSON"]) from None
+
+
+def load_plan(run_dir: Path) -> dict[str, Any]:
+    path = run_dir / "raw" / "drivers.json"
+    plan = _read(path)
+    try:
+        identity_problems(plan["found"], plan["expected"][PYCUBRID], plan["expected"][CUBRIDDB])
+        for side in SIDES:
+            plan["found"][side]["module"]
+        plan["prepared_batch"]
+        int(plan["trials"])
+    except (KeyError, TypeError, AttributeError, ValueError) as exc:
+        raise NotMeasured([f"{path.name} is incomplete: {exc!r}"]) from None
+    return plan
+
+
 def load_trials(run_dir: Path) -> dict[str, list[dict[str, Any]]]:
-    trials: dict[str, list[dict[str, Any]]] = {}
-    for side in SIDES:
-        files = sorted((run_dir / "raw").glob(f"{side}_t*.json"))
-        trials[side] = []
-        for path in files:
-            try:
-                trials[side].append(json.loads(path.read_text(encoding="utf-8")))
-            except ValueError:
-                raise NotMeasured([f"{path.name} is not valid JSON"]) from None
-    return trials
+    return {
+        side: [_read(path) for path in sorted((run_dir / "raw").glob(f"{side}_t*.json"))]
+        for side in SIDES
+    }
+
+
+def _durations(samples: Any) -> bool:
+    """Whether ``samples`` is a nonempty list of positive, finite numbers."""
+    return (
+        isinstance(samples, list)
+        and bool(samples)
+        and all(type(s) in (int, float) and math.isfinite(s) and s > 0 for s in samples)
+    )
+
+
+def _one_trial_problems(
+    trial: Mapping[str, Any], side: str, required: list[str], expected: Mapping[str, Any]
+) -> list[str]:
+    problems = []
+    meta, name = trial["metadata"], f"{side} trial {trial['metadata']['trial']}"
+    driver = meta["driver"]
+    if meta["label"] != side or driver["driver"].lower() != side:
+        problems.append(f"{name}: measured {driver['driver']}")
+    if meta["quick"]:
+        problems.append(f"{name}: a --quick smoke run, not a measurement")
+    for key, value in expected.items():
+        if driver[key] != value:
+            problems.append(f"{name}: driver {key} {driver[key]}, identified {value}")
+    for case in required:
+        if not _durations(trial["results"].get(case, {}).get("samples_ns")):
+            problems.append(f"{name}: no valid samples for {case}")
+    threads = {
+        entry["concurrency"]: entry
+        for entry in trial["concurrency"]
+        if entry["mode"] == "sync-threads"
+    }
+    for workers in WORKERS:
+        entry = threads.get(workers)
+        if entry is None or not (
+            _durations(entry["round_wall"]["samples_ns"])
+            and _durations([entry["queries_per_round"]])
+            and _durations([entry["query_latency"]["stats"][k] for k in ("median_ms", "p95_ms")])
+        ):
+            problems.append(f"{name}: no valid samples for {workers} workers")
+    env = meta["environment"]
+    if not _durations([meta["ru_maxrss_kb"]]) or not env["os"]:
+        problems.append(f"{name}: no memory or operating system recorded")
+    env["loadavg_at_start"][0] + 0.0
+    return problems
 
 
 def trial_problems(
-    trials: Mapping[str, list[dict[str, Any]]], expected: int, prepared: bool
+    trials: Mapping[str, list[dict[str, Any]]], plan: Mapping[str, Any]
 ) -> list[str]:
     problems = []
-    if expected < MIN_TRIALS:
-        problems.append(f"{expected} trials per driver; at least {MIN_TRIALS} are needed")
+    if plan["trials"] < MIN_TRIALS:
+        problems.append(f"{plan['trials']} trials per driver; at least {MIN_TRIALS} are needed")
     shared: dict[str, set[str]] = {}
     for side in SIDES:
-        numbers = sorted(t["metadata"]["trial"] for t in trials[side])
-        if numbers != list(range(1, expected + 1)):
-            problems.append(f"{side}: trials {numbers}, expected 1 to {expected}")
-        required = [*CASES, *(PREPARED if prepared and side == PYCUBRID else ())]
-        modules = set()
+        found = plan["found"][side]
+        expected = {
+            "module_path": found["module"],
+            "version": found["metadata_version"],
+            "commit": driver_commit(side, found),
+        }
+        required = [*CASES, *(PREPARED if plan["prepared_batch"] and side == PYCUBRID else ())]
+        numbers = []
         for trial in trials[side]:
-            meta, name = trial["metadata"], f"{side} trial {trial['metadata']['trial']}"
-            if meta["label"] != side or meta["driver"]["driver"].lower() != side:
-                problems.append(f"{name}: measured {meta['driver']['driver']}")
-            if meta.get("quick"):
-                problems.append(f"{name}: a --quick smoke run, not a measurement")
-            modules.add(meta["driver"]["module_path"])
-            for case in required:
-                if not trial["results"].get(case, {}).get("samples_ns"):
-                    problems.append(f"{name}: no samples for {case}")
-            threads = {
-                c["concurrency"] for c in trial["concurrency"] if c["mode"] == "sync-threads"
-            }
-            if not threads.issuperset(WORKERS):
-                problems.append(f"{name}: no samples for {sorted(set(WORKERS) - threads)} workers")
-            env = meta["environment"]
-            for key, value in {
-                "server": meta["server"],
-                "seed rows": meta["seed_rows"],
-                "cases": meta["cases"],
-                "transaction policy": meta["transaction_mode"],
-                "Python": env["python"],
-                "CPU": [env["cpu"], env["cpu_count"]],
-                "kernel": env["kernel"],
-            }.items():
+            try:
+                numbers.append(trial["metadata"]["trial"])
+                problems += _one_trial_problems(trial, side, required, expected)
+                meta, env = trial["metadata"], trial["metadata"]["environment"]
+                same = {
+                    "server": meta["server"],
+                    "seed rows": meta["seed_rows"],
+                    "cases": meta["cases"],
+                    "transaction policy": meta["transaction_mode"],
+                    "Python": env["python"],
+                    "CPU": [env["cpu"], env["cpu_count"]],
+                    "kernel": env["kernel"],
+                }
+            except (KeyError, TypeError, AttributeError, IndexError) as exc:
+                problems.append(f"{side}: a trial file is incomplete: {exc!r}")
+                continue
+            for key, value in same.items():
                 shared.setdefault(key, set()).add(json.dumps(value, sort_keys=True))
-        if len(modules) > 1:
-            problems.append(f"{side}: trials loaded different driver files")
+        if sorted(numbers, key=str) != sorted(range(1, plan["trials"] + 1), key=str):
+            problems.append(f"{side}: trials {numbers}, expected 1 to {plan['trials']}")
     problems.extend(
         f"trials do not share one {key}" for key, seen in shared.items() if len(seen) > 1
     )
@@ -269,19 +350,16 @@ def _pair(trials: Mapping[str, list[dict[str, Any]]], ours: str, official: str) 
 
 
 def build_report(run_dir: Path) -> dict[str, Any]:
-    plan = json.loads((run_dir / "raw" / "drivers.json").read_text(encoding="utf-8"))
+    plan = load_plan(run_dir)
     problems = identity_problems(
         plan["found"], plan["expected"][PYCUBRID], plan["expected"][CUBRIDDB]
     )
     trials = load_trials(run_dir)
-    problems += trial_problems(trials, plan["trials"], plan["prepared_batch"])
-    for side in SIDES:
-        for trial in trials[side]:
-            if trial["metadata"]["driver"]["module_path"] != plan["found"][side]["module"]:
-                problems.append(f"{side}: a trial loaded another driver than the one identified")
+    problems += trial_problems(trials, plan)
     if problems:
         raise NotMeasured(sorted(set(problems)))
 
+    # The harness reads the load average after its last case, whatever the key says.
     loads = [t["metadata"]["environment"]["loadavg_at_start"][0] for s in SIDES for t in trials[s]]
     concurrency = {}
     for workers in WORKERS:
@@ -364,7 +442,7 @@ def render(report: Mapping[str, Any]) -> str:
         f"- **Server:** CUBRID {report['server_build']}",
         f"- **Client:** {env['python']}, {env['cpu']} ({env['cpu_count']} CPUs), {env['os']}",
         f"- **Trials:** {report['trials_per_driver']} per driver, one process each, order"
-        " alternated; 1-minute load average at the start of a trial {:.1f}-{:.1f}".format(
+        " alternated; 1-minute load average at the end of a trial {:.1f}-{:.1f}".format(
             *report["load_average_range"]
         ),
         "",
@@ -496,7 +574,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             problems.append(f"--trials must be at least {MIN_TRIALS}")
         if problems:
             raise NotMeasured(problems)
-        image = container_image(args.cubrid_container)
+        image = container_image(args.cubrid_container, args.host, args.port)
     except NotMeasured as exc:
         for problem in exc.problems:
             sys.stderr.write(f"NOT MEASURED: {problem}\n")
@@ -512,10 +590,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     }
     (raw / "drivers.json").write_text(json.dumps(plan, indent=1) + "\n", encoding="utf-8")
 
-    commits = {
-        PYCUBRID: found[PYCUBRID]["commit"] or f"pypi:{found[PYCUBRID]['version']}",
-        CUBRIDDB: args.cubriddb_commit,
-    }
+    commits = {side: driver_commit(side, found[side]) for side in SIDES}
     failed = False
     try:
         for trial in range(1, args.trials + 1):
@@ -544,6 +619,49 @@ def cmd_run(args: argparse.Namespace) -> int:
     return write_report(out_dir)
 
 
+def recorded_command(args: argparse.Namespace) -> str:
+    """The ``run`` command of this run, without the password."""
+    command = ["python", "scripts/official_driver_comparison.py", "run"]
+    for key, value in vars(args).items():
+        if key == "command" or value is None or value is False or value == "":
+            continue
+        command.append("--" + key.replace("_", "-"))
+        if value is not True:
+            command.append("<password>" if key == "password" else str(value))
+    return shlex.join(command)
+
+
+def _memory_gb() -> float | None:
+    try:
+        text = Path("/proc/meminfo").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    match = re.search(r"^MemTotal:\s+(\d+) kB", text, re.MULTILINE)
+    return round(int(match[1]) / 1024**2, 1) if match else None
+
+
+def _top_level(run_yaml: str) -> dict[str, str]:
+    return {k: v.strip('"') for k, v in re.findall(r"^(\w+): (.+)$", run_yaml, re.MULTILINE)}
+
+
+def lifecycle(out_dir: Path, group: str, software: Mapping[str, str]) -> dict[str, str | None]:
+    """The first run of a comparable group is its baseline; later ones are candidates of it.
+
+    A later run with the same drivers repeats the baseline condition, so its arm stays baseline.
+    """
+    for path in sorted(out_dir.parent.glob("*/run.yaml")):
+        if path.parent == out_dir:
+            continue
+        text = path.read_text(encoding="utf-8")
+        fields = _top_level(text)
+        if fields.get("comparable_group") == group and fields.get("role") == "baseline":
+            drivers = {k: v for k, v in software.items() if not k.startswith("benchmark_")}
+            repeat = all(f'  {key}: "{value}"\n' in text for key, value in drivers.items())
+            arm = "baseline" if repeat else "candidate"
+            return {"role": "candidate", "arm": arm, "compares_to": fields["run_id"]}
+    return {"role": "baseline", "arm": "baseline", "compares_to": None}
+
+
 def _write_run_yaml(
     args: argparse.Namespace, out_dir: Path, found: Mapping[str, Any], image: str
 ) -> None:
@@ -565,25 +683,32 @@ def _write_run_yaml(
     identity["python"] = found[PYCUBRID]["python"]
     build = found[CUBRIDDB]["build"]
     now = datetime.now(timezone.utc).replace(microsecond=0)
+    software = {
+        "benchmark_source_sha": run_provenance._source_sha(),
+        "benchmark_source_dirty": run_provenance._source_dirty(),
+        "pycubrid": found[PYCUBRID]["version"],
+        "pycubrid_source_commit": found[PYCUBRID]["commit"] or "package index",
+        "cubriddb_ref": build["ref"],
+        "cubriddb_commit": build["commit"],
+        "cubriddb_cci_commit": build["cci_commit"],
+        "cubriddb_compiler": build["compiler"],
+        "cubriddb_extension_sha256": build["extension_sha256"],
+    }
+    group = run_provenance.derive_comparable_group(identity)
     text = run_provenance.render_run_yaml(
         run_id=out_dir.name,
         date=now.isoformat().replace("+00:00", "Z"),
         label=out_dir.name,
-        role="baseline",
         identity=identity,
         notes=args.notes,
-        software={
-            "benchmark_source_sha": run_provenance._source_sha(),
-            "benchmark_source_dirty": run_provenance._source_dirty(),
-            "pycubrid": found[PYCUBRID]["version"],
-            "pycubrid_source_commit": found[PYCUBRID]["commit"] or "package index",
-            "cubriddb_ref": build["ref"],
-            "cubriddb_commit": build["commit"],
-            "cubriddb_cci_commit": build["cci_commit"],
-            "cubriddb_compiler": build["compiler"],
-            "cubriddb_extension_sha256": build["extension_sha256"],
+        software=software,
+        host={"hostname": platform.node(), "memory_gb": _memory_gb()},
+        measurement={
+            "trials_per_driver": args.trials,
+            "prepared_batch": args.prepared_batch,
+            "command": recorded_command(args),
         },
-        measurement={"trials_per_driver": args.trials, "prepared_batch": args.prepared_batch},
+        **lifecycle(out_dir, group, software),
     )
     (out_dir / "run.yaml").write_text(text, encoding="utf-8")
 

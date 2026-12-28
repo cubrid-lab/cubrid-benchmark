@@ -55,6 +55,8 @@ def _trial(side: str, number: int, prepared: bool) -> dict[str, Any]:
             "driver": {
                 "driver": "pycubrid" if side == "pycubrid" else "CUBRIDdb",
                 "module_path": FOUND[side]["module"],
+                "version": FOUND[side]["metadata_version"],
+                "commit": "pypi:1.18.0" if side == "pycubrid" else COMMIT,
             },
             "server": {"host": "localhost", "port": 33000, "db": "testdb"},
             "seed_rows": 10_000,
@@ -150,6 +152,35 @@ def _set(name: str, *keys: str, value: Any) -> Change:
     return change
 
 
+def _worker(*keys: str, value: Any) -> Change:
+    """Change the entry for one worker in one CUBRIDdb trial."""
+
+    def change(files: dict[str, dict[str, Any]]) -> None:
+        entry = files["cubriddb_t1.json"]["concurrency"][0]
+        _set("entry", *keys, value=value)({"entry": entry})
+
+    return change
+
+
+@pytest.mark.parametrize("samples", [[-5, 10], [0], ["5"], [True], [float("nan")], {"a": 1}])
+def test_samples_must_be_positive_durations(tmp_path: Path, samples: Any) -> None:
+    change = _set("cubriddb_t1.json", "results", "select_pk", "samples_ns", value=samples)
+    run_dir = _run(tmp_path, change)
+    assert odc.main(["report", str(run_dir)]) == 1
+    assert _report(run_dir)["problems"] == ["cubriddb trial 1: no valid samples for select_pk"]
+
+
+def test_a_refused_report_replaces_an_earlier_measured_one(tmp_path: Path) -> None:
+    run_dir = _run(tmp_path)
+    assert odc.main(["report", str(run_dir)]) == 0
+    trial = run_dir / "raw" / "cubriddb_t1.json"
+    data = json.loads(trial.read_text(encoding="utf-8"))
+    data["concurrency"][0]["round_wall"]["samples_ns"] = []
+    trial.write_text(json.dumps(data), encoding="utf-8")
+    assert odc.main(["report", str(run_dir)]) == 1
+    assert _report(run_dir)["status"] == "not_measured"
+
+
 @pytest.mark.parametrize(
     ("change", "reason"),
     [
@@ -168,7 +199,7 @@ def _set(name: str, *keys: str, value: Any) -> Change:
         ),
         (
             _set("cubriddb_t1.json", "metadata", "driver", "module_path", value="/other"),
-            "different driver files",
+            "driver module_path /other, identified /venv-b",
         ),
         (
             _set("cubriddb_t1.json", "metadata", "environment", "python", value="CPython 3.13.0"),
@@ -180,7 +211,23 @@ def _set(name: str, *keys: str, value: Any) -> Change:
             _set("cubriddb_t1.json", "metadata", "transaction_mode", value="autocommit"),
             "one transaction policy",
         ),
+        (
+            _set("pycubrid_t2.json", "metadata", "driver", "version", value="1.17.0"),
+            "pycubrid trial 2: driver version 1.17.0, identified 1.18.0",
+        ),
+        (
+            _set("cubriddb_t2.json", "metadata", "driver", "commit", value="f" * 40),
+            "cubriddb trial 2: driver commit",
+        ),
         (_set("drivers.json", "trials", value=1), "at least 3"),
+        (_set("drivers.json", "trials", value="many"), "drivers.json is incomplete"),
+        (lambda f: f["drivers.json"].clear(), "drivers.json is incomplete"),
+        (lambda f: f.pop("drivers.json"), "drivers.json is missing"),
+        (lambda f: f["cubriddb_t1.json"].clear(), "cubriddb: a trial file is incomplete"),
+        (lambda f: f["cubriddb_t1.json"].pop("results"), "a trial file is incomplete"),
+        (_worker("round_wall", "samples_ns", value=[]), "no valid samples for 1 workers"),
+        (_worker("round_wall", "samples_ns", value=[0]), "no valid samples for 1 workers"),
+        (_worker("query_latency", "stats", value={}), "a trial file is incomplete"),
         (_set("drivers.json", "expected", "pycubrid", value="1.17.0"), "expected 1.17.0"),
         (
             _set("drivers.json", "found", "cubriddb", "server_build", value="10.2"),
@@ -206,7 +253,7 @@ def test_truncated_trial_is_not_measured(tmp_path: Path) -> None:
     run_dir = _run(tmp_path)
     (run_dir / "raw" / "cubriddb_t1.json").write_text("{", encoding="utf-8")
     assert odc.main(["report", str(run_dir)]) == 1
-    assert _report(run_dir)["problems"] == ["cubriddb_t1.json is not valid JSON"]
+    assert _report(run_dir)["problems"] == ["cubriddb_t1.json is missing or not valid JSON"]
 
 
 @pytest.mark.parametrize(
@@ -290,7 +337,7 @@ def test_failed_trial_still_drops_the_tables_and_reports_not_measured(
         returncode = 1
 
     monkeypatch.setattr(odc, "probe", lambda python, side, server: copy.deepcopy(FOUND[side]))
-    monkeypatch.setattr(odc, "container_image", lambda name: "cubrid/cubrid:11.4")
+    monkeypatch.setattr(odc, "container_image", lambda name, host, port: "cubrid/cubrid:11.4")
     monkeypatch.setattr(odc, "_write_run_yaml", lambda *a: None)
     monkeypatch.setattr(
         odc.subprocess, "run", lambda command, **kw: (calls.append(command), Done())[1]
@@ -298,3 +345,98 @@ def test_failed_trial_still_drops_the_tables_and_reports_not_measured(
     assert odc.main(_run_args(tmp_path)) == 1
     assert len(calls) == 2 and calls[-1][-1] == "--drop-tables"
     assert _report(tmp_path / "out")["status"] == "not_measured"
+
+
+def test_probe_timeout_does_not_reveal_the_password(monkeypatch: pytest.MonkeyPatch) -> None:
+    def run(command: list[str], **kw: Any) -> None:
+        raise odc.subprocess.TimeoutExpired(command, kw["timeout"])
+
+    monkeypatch.setattr(odc.subprocess, "run", run)
+    server = {"host": "localhost", "port": 1, "db": "testdb", "user": "dba", "password": "s3cret"}
+    with pytest.raises(odc.NotMeasured) as caught:
+        odc.probe("python", "cubriddb", server)
+    assert caught.value.problems == ["cubriddb: no answer within 60 seconds"]
+
+
+def _docker(monkeypatch: pytest.MonkeyPatch, **answers: str) -> None:
+    replies = {
+        "{{.Config.Image}}": "cubrid/cubrid:11.4",
+        "{{.Image}}": "sha256:1",
+        "{{.Id}}": "sha256:1",
+        "{{json .NetworkSettings.Ports}}": json.dumps(
+            {"33000/tcp": [{"HostIp": "127.0.0.1", "HostPort": "33114"}], "1523/tcp": None}
+        ),
+    }
+    for key, value in answers.items():
+        replies[{"used": "{{.Image}}", "tagged": "{{.Id}}", "ports": list(replies)[3]}[key]] = value
+    monkeypatch.setattr(
+        odc.run_provenance, "_run", lambda *command: replies[command[command.index("--format") + 1]]
+    )
+
+
+def test_container_image_is_the_one_behind_the_measured_port(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _docker(monkeypatch)
+    assert odc.container_image("bench", "localhost", 33114) == "cubrid/cubrid:11.4"
+    for host, port in (("localhost", 33000), ("db.example.com", 33114)):
+        with pytest.raises(odc.NotMeasured, match="does not publish"):
+            odc.container_image("bench", host, port)
+
+
+@pytest.mark.parametrize(
+    "answers", [{"used": "", "tagged": ""}, {"tagged": "sha256:2"}, {"used": ""}]
+)
+def test_unknown_image_ids_are_refused(
+    monkeypatch: pytest.MonkeyPatch, answers: dict[str, str]
+) -> None:
+    _docker(monkeypatch, **answers)
+    with pytest.raises(odc.NotMeasured, match="cannot tell which image"):
+        odc.container_image("bench", "localhost", 33114)
+
+
+def test_unpublished_container_port_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    for ports in ("", "null", "{}", '{"33000/tcp": null}'):
+        _docker(monkeypatch, ports=ports)
+        with pytest.raises(odc.NotMeasured, match="does not publish"):
+            odc.container_image("bench", "localhost", 33114)
+
+
+def _identity() -> dict[str, object]:
+    identity: dict[str, object] = {key: "x" for key in odc.run_provenance.IDENTITY_KEYS}
+    identity["data_count"] = 10_000
+    return identity
+
+
+def _write_run(
+    monkeypatch: pytest.MonkeyPatch, out: Path, found: dict[str, dict[str, Any]], *extra: str
+) -> str:
+    seen: list[Any] = []
+    monkeypatch.setattr(odc, "cmd_run", lambda args: (seen.append(args), 0)[1])
+    odc.main([*_run_args(out.parent), *extra])
+    monkeypatch.setattr(odc.run_provenance, "capture_identity", lambda *a: _identity())
+    out.mkdir(parents=True)
+    odc._write_run_yaml(seen[0], out, found, "cubrid/cubrid:11.4")
+    return (out / "run.yaml").read_text(encoding="utf-8")
+
+
+def test_run_record_has_the_lifecycle_host_and_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = tmp_path / "runs"
+    first = _write_run(
+        monkeypatch, runs / "a", copy.deepcopy(FOUND), "--password", "s3cret", "--prepared-batch"
+    )
+    assert "role: baseline\narm: baseline\ncompares_to: null\n" in first
+    assert "host:\n  hostname: " in first and "  memory_gb: " in first
+    assert "s3cret" not in first and "<password>" in first
+    assert "--cubriddb-commit " + COMMIT in first and "--prepared-batch" in first
+    assert "--port 33000" in first
+
+    repeat = _write_run(monkeypatch, runs / "b", copy.deepcopy(FOUND))
+    assert 'role: candidate\narm: baseline\ncompares_to: "a"\n' in repeat
+
+    newer = copy.deepcopy(FOUND)
+    newer["pycubrid"]["version"] = "1.19.0"
+    changed = _write_run(monkeypatch, runs / "c", newer)
+    assert 'role: candidate\narm: candidate\ncompares_to: "a"\n' in changed
