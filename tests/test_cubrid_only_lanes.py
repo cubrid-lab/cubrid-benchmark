@@ -47,7 +47,8 @@ FOREIGN_DATABASE = re.compile(
     | \b(?:mysql|mariadb|postgres|postgresql|sqlite)(?:\+\w+)?://
     | \b(?:import|from)\s+(?:sqlite3|aiosqlite)\b | \b(?:better-sqlite3|go-sqlite3|rusqlite)\b
     | \bimage:\s*["']?(?:[\w./-]+/)?(?:mysql|mariadb|postgres)\b
-    | \bdocker\s+(?:container\s+)?(?:run|create|pull)\b.*?\s(?:[\w./-]+/)?(?:mysql|mariadb|postgres)(?=[\s:@"']|$)
+    | \bdocker\s+(?:container\s+)?(?:run|create|pull)\b.*?
+       \s(?:[\w./-]+/)?(?:mysql|mariadb|postgres)(?=[\s:@"']|$)
     | \b(?:MYSQL|MARIADB|POSTGRES)_[A-Z]+\b
     """,
     re.VERBOSE | re.IGNORECASE,
@@ -162,6 +163,12 @@ def test_every_started_database_is_cubrid() -> None:
     workflow = yaml.safe_load((ROOT / ".github/workflows/bench.yml").read_text(encoding="utf-8"))
     for name, job in workflow["jobs"].items():
         assert set(job.get("services", {})) <= {"cubrid"}, name
+
+
+def test_make_targets_leave_other_compose_projects_alone() -> None:
+    # Compose names this project after its folder, "docker". Other repositories use the same name,
+    # so --remove-orphans would delete their containers.
+    assert "--remove-orphans" not in (ROOT / "Makefile").read_text(encoding="utf-8")
 
 
 def test_every_scenario_target_is_cubrid() -> None:

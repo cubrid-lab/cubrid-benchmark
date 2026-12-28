@@ -47,9 +47,10 @@ lists; one that is not on its list still needs a reviewer. The recorded results 
 `experiments/baseline-multilang` and `experiments/benchforge-pycubrid-vs-pymysql`. They stay
 historical and are not a statement about current versions.
 
-The last revision with the runnable MySQL modules, schema, Compose service and scenarios is
-[`e38a6cb`](https://github.com/cubrid-lab/cubrid-benchmark/tree/e38a6cb327f5f15a8bc309b7ecdff4e8ac546146). To read or run
-them, check that revision out in a separate directory:
+Revision
+[`e38a6cb`](https://github.com/cubrid-lab/cubrid-benchmark/tree/e38a6cb327f5f15a8bc309b7ecdff4e8ac546146)
+still has the runnable MySQL modules, schema, Compose service and scenarios. To read or run them,
+check that revision out in a separate directory:
 
 ```bash
 git worktree add ../cubrid-benchmark-mysql-archive e38a6cb327f5f15a8bc309b7ecdff4e8ac546146
@@ -58,6 +59,13 @@ git worktree add ../cubrid-benchmark-mysql-archive e38a6cb327f5f15a8bc309b7ecdff
 Its `Makefile` target `historical-python-mysql` and its `README.md` explain the setup. This is the
 code as it was, not an exact reproduction of the 2026-03 runs: those experiments record their own
 commands, versions and revisions.
+
+`make up` in an older revision also started a MySQL container. `make down` and `make clean` no longer
+remove it. To delete that container and its data, run:
+
+```bash
+docker rm -f -v cubrid-bench-mysql
+```
 
 ### Host controls
 

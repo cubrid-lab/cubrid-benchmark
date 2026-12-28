@@ -17,10 +17,10 @@ up:
 	./scripts/wait_for_db.sh
 
 down:
-	docker compose -f docker/compose.yml down --remove-orphans
+	docker compose -f docker/compose.yml down
 
 clean:
-	docker compose -f docker/compose.yml down -v --remove-orphans
+	docker compose -f docker/compose.yml down -v
 
 seed:
 	python3 scripts/apply_schema.py
