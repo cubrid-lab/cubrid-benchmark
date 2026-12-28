@@ -421,8 +421,9 @@ Commit [`16a8634`](https://github.com/cubrid-lab/pycubrid/commit/16a8634):
 
 ### Before vs After — All Phases
 
-`scripts/generate_comparison_charts.py` draws the three figures below from this run's raw data. It needs
-`matplotlib` and `numpy`.
+`scripts/generate_comparison_charts.py` draws the three figures below. The "after" values come from this
+run's raw data. The "before" values and the CUBRIDdb total are constants in the script. It overwrites the
+committed figures and needs `matplotlib` and `numpy`.
 
 ![Before vs After Phases](runs/2026-03-27_after-parse-optimization/figures/before_after_phases.png)
 
