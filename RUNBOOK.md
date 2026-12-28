@@ -9,6 +9,7 @@ reviewable, and suitable for filing against driver or ORM repositories.
 - [Tier 0 Procedure](#tier-0-procedure)
 - [Tier 1 Procedure](#tier-1-procedure)
 - [Tier 2 Procedure](#tier-2-procedure)
+- [Comparison with the official driver](#comparison-with-the-official-driver)
 - [Scheduled and manual benchmark runs](#scheduled-and-manual-benchmark-runs)
 - [Reproducibility Controls](#reproducibility-controls)
 - [Environment Validation Checklist](#environment-validation-checklist)
@@ -102,6 +103,22 @@ Expected operator flow:
 5. Compare ORM results against the matching raw-driver baseline from the same comparable group
 
 Tier 2 conclusions must describe the ratio versus the raw driver, not only absolute throughput.
+
+## Comparison with the official driver
+
+Purpose: compare one pycubrid build with one build of CUBRIDdb, when somebody asks for it. No lane
+or gate runs it.
+
+1. Start a disposable CUBRID 11.4 server and leave the machine otherwise idle.
+2. Build the official driver from a pinned tag or commit with `scripts/build_cubriddb.sh`.
+3. Install the pycubrid release or commit to measure into its own virtualenv, with the same Python
+   version.
+4. Run `scripts/official_driver_comparison.py run` with both interpreters, the expected pycubrid
+   version, the expected CUBRIDdb commit and a new run folder. Use five trials, and at least three.
+5. Read `derived/comparison.md`. If it says `not measured`, fix the listed reasons and use a new
+   run folder. Never edit the files of a run.
+6. Add the run to the
+   [experiment page](experiments/pycubrid-vs-cubriddb/README.md), which has the whole command.
 
 ## Scheduled and manual benchmark runs
 

@@ -1,0 +1,727 @@
+{
+ "status": "measured",
+ "comparison": "pycubrid vs CUBRIDdb",
+ "trials_per_driver": 5,
+ "drivers": {
+  "pycubrid": {
+   "python": "CPython 3.12.3",
+   "module": "/tmp/cdb/v-pyc/lib/python3.12/site-packages/pycubrid/__init__.py",
+   "version": "1.18.0",
+   "metadata_version": "1.18.0",
+   "commit": null,
+   "direct_url": false,
+   "server_build": "11.4.7.1995"
+  },
+  "cubriddb": {
+   "python": "CPython 3.12.3",
+   "module": "/tmp/cdb/official/venv/lib/python3.12/site-packages/CUBRIDdb/__init__.py",
+   "metadata_version": "11.3.0.1",
+   "extension_sha256": "3e393605614172561c7a8e2a02036a96c9b4f5b3da6d5072c6430209dabbe7aa",
+   "build": {
+    "repository": "https://github.com/CUBRID/cubrid-python.git",
+    "ref": "v11.3.0.51",
+    "commit": "c63ab9c51353e5c80e02dd2c1a19d4640acb29f5",
+    "cci_commit": "7d1eb8f40f04089b8218d08e36e2c24a2de11b24",
+    "compiler": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+    "extension_sha256": "3e393605614172561c7a8e2a02036a96c9b4f5b3da6d5072c6430209dabbe7aa"
+   },
+   "server_build": "11.4.7.1995"
+  }
+ },
+ "server_build": "11.4.7.1995",
+ "environment": {
+  "python": "CPython 3.12.3",
+  "python_executable": "/tmp/cdb/v-pyc/bin/python",
+  "os": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
+  "kernel": "6.18.44-fc-v5796",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+  "cpu_count": 4,
+  "loadavg_at_start": [
+   7.85400390625,
+   2.66650390625,
+   1.4169921875
+  ],
+  "timestamp_utc": "2026-12-28T06:35:04Z"
+ },
+ "load_average_range": [
+  1.45751953125,
+  7.99267578125
+ ],
+ "cases": {
+  "connect_close": {
+   "pycubrid": {
+    "n": 1000,
+    "median": 2.226397,
+    "p95": 2.58365595,
+    "q1": 2.108278,
+    "q3": 2.35186375,
+    "iqr": 0.24358575000000027,
+    "stdev": 0.19982122483236225,
+    "mean": 2.238835994,
+    "throughput_at_median": 449.15619271854933,
+    "throughput_unit": "ops/s",
+    "trial_median_range": [
+     2.1503875,
+     2.3392675
+    ]
+   },
+   "cubriddb": {
+    "n": 1000,
+    "median": 1.6193395,
+    "p95": 1.9527317,
+    "q1": 1.5325615,
+    "q3": 1.7375239999999998,
+    "iqr": 0.20496249999999994,
+    "stdev": 0.16948164112451428,
+    "mean": 1.647477103,
+    "throughput_at_median": 617.5357298454092,
+    "throughput_unit": "ops/s",
+    "trial_median_range": [
+     1.5457575,
+     1.749643
+    ]
+   },
+   "time_ratio": 1.3748796963206296,
+   "trial_medians_overlap": false
+  },
+  "select_pk": {
+   "pycubrid": {
+    "n": 5000,
+    "median": 0.8390405000000001,
+    "p95": 1.0781402,
+    "q1": 0.75627175,
+    "q3": 0.92974025,
+    "iqr": 0.17346850000000003,
+    "stdev": 0.13237660371617682,
+    "mean": 0.8544505128,
+    "throughput_at_median": 1191.8375811417923,
+    "throughput_unit": "ops/s",
+    "trial_median_range": [
+     0.813742,
+     0.85331
+    ]
+   },
+   "cubriddb": {
+    "n": 5000,
+    "median": 0.7848905,
+    "p95": 1.0247044500000002,
+    "q1": 0.71064125,
+    "q3": 0.874111,
+    "iqr": 0.16346974999999997,
+    "stdev": 0.12216503936782279,
+    "mean": 0.8034236194,
+    "throughput_at_median": 1274.0630699441513,
+    "throughput_unit": "ops/s",
+    "trial_median_range": [
+     0.7403625,
+     0.8240555
+    ]
+   },
+   "time_ratio": 1.068990515237476,
+   "trial_medians_overlap": true
+  },
+  "insert_commit": {
+   "pycubrid": {
+    "n": 1500,
+    "median": 1.8183725000000002,
+    "p95": 2.22768475,
+    "q1": 1.668973,
+    "q3": 1.9722785,
+    "iqr": 0.3033055,
+    "stdev": 0.24139063313896358,
+    "mean": 1.8387792666666667,
+    "throughput_at_median": 549.9423247986867,
+    "throughput_unit": "ops/s",
+    "trial_median_range": [
+     1.700552,
+     1.904954
+    ]
+   },
+   "cubriddb": {
+    "n": 1500,
+    "median": 1.294083,
+    "p95": 1.6901489999999997,
+    "q1": 1.17122075,
+    "q3": 1.4305275,
+    "iqr": 0.2593067499999999,
+    "stdev": 0.25800618690351,
+    "mean": 1.3310769733333334,
+    "throughput_at_median": 772.7479612976911,
+    "throughput_unit": "ops/s",
+    "trial_median_range": [
+     1.2510715000000001,
+     1.3505695000000002
+    ]
+   },
+   "time_ratio": 1.4051436422547858,
+   "trial_medians_overlap": false
+  },
+  "update_commit": {
+   "pycubrid": {
+    "n": 1500,
+    "median": 1.5568089999999999,
+    "p95": 1.9677232999999998,
+    "q1": 1.4429385,
+    "q3": 1.7087819999999998,
+    "iqr": 0.2658434999999999,
+    "stdev": 0.22457540747874635,
+    "mean": 1.5871762446666666,
+    "throughput_at_median": 642.3395548201481,
+    "throughput_unit": "ops/s",
+    "trial_median_range": [
+     1.4907819999999998,
+     1.61467
+    ]
+   },
+   "cubriddb": {
+    "n": 1500,
+    "median": 1.2251865,
+    "p95": 1.6232134999999999,
+    "q1": 1.11229125,
+    "q3": 1.3652535000000001,
+    "iqr": 0.25296225000000017,
+    "stdev": 0.22038935818965788,
+    "mean": 1.2606694353333334,
+    "throughput_at_median": 816.202267981242,
+    "throughput_unit": "ops/s",
+    "trial_median_range": [
+     1.1754345,
+     1.2983955
+    ]
+   },
+   "time_ratio": 1.2706710366136094,
+   "trial_medians_overlap": false
+  },
+  "delete_commit": {
+   "pycubrid": {
+    "n": 1500,
+    "median": 1.5339065,
+    "p95": 1.9287414,
+    "q1": 1.4026975,
+    "q3": 1.68952375,
+    "iqr": 0.28682625000000006,
+    "stdev": 0.2169292896304478,
+    "mean": 1.561345656,
+    "throughput_at_median": 651.9302186932515,
+    "throughput_unit": "ops/s",
+    "trial_median_range": [
+     1.4383675,
+     1.6316565
+    ]
+   },
+   "cubriddb": {
+    "n": 1500,
+    "median": 1.218987,
+    "p95": 1.5845734999999999,
+    "q1": 1.10351125,
+    "q3": 1.35358225,
+    "iqr": 0.25007100000000015,
+    "stdev": 0.19522806791041894,
+    "mean": 1.242394756,
+    "throughput_at_median": 820.3532933493138,
+    "throughput_unit": "ops/s",
+    "trial_median_range": [
+     1.0837620000000001,
+     1.299253
+    ]
+   },
+   "time_ratio": 1.2583452489649192,
+   "trial_medians_overlap": false
+  },
+  "executemany_100": {
+   "pycubrid": {
+    "n": 250,
+    "median": 43.860093500000005,
+    "p95": 49.04622985,
+    "q1": 42.24600425,
+    "q3": 45.830013,
+    "iqr": 3.5840087500000024,
+    "stdev": 2.757390681520994,
+    "mean": 44.236912108,
+    "throughput_at_median": 2279.976899730047,
+    "throughput_unit": "rows/s",
+    "trial_median_range": [
+     41.633652999999995,
+     45.8628635
+    ]
+   },
+   "cubriddb": {
+    "n": 250,
+    "median": 23.6092115,
+    "p95": 26.449831449999998,
+    "q1": 22.350502249999998,
+    "q3": 24.934245250000004,
+    "iqr": 2.5837430000000055,
+    "stdev": 1.709792490144788,
+    "mean": 23.753428388,
+    "throughput_at_median": 4235.634891914962,
+    "throughput_unit": "rows/s",
+    "trial_median_range": [
+     22.5291365,
+     25.1135825
+    ]
+   },
+   "time_ratio": 1.8577534239125268,
+   "trial_medians_overlap": false
+  },
+  "executemany_1000": {
+   "pycubrid": {
+    "n": 100,
+    "median": 423.272927,
+    "p95": 452.05429265000004,
+    "q1": 413.494454,
+    "q3": 431.65963124999996,
+    "iqr": 18.165177249999942,
+    "stdev": 14.964895589441781,
+    "mean": 423.70693067999997,
+    "throughput_at_median": 2362.541840527401,
+    "throughput_unit": "rows/s",
+    "trial_median_range": [
+     415.33777150000003,
+     434.649854
+    ]
+   },
+   "cubriddb": {
+    "n": 100,
+    "median": 219.4878185,
+    "p95": 244.396052,
+    "q1": 215.089089,
+    "q3": 228.594303,
+    "iqr": 13.505213999999995,
+    "stdev": 10.36233465343685,
+    "mean": 222.95398224,
+    "throughput_at_median": 4556.061501882392,
+    "throughput_unit": "rows/s",
+    "trial_median_range": [
+     215.101922,
+     234.0621615
+    ]
+   },
+   "time_ratio": 1.9284574874937763,
+   "trial_medians_overlap": false
+  },
+  "executemany_10000": {
+   "pycubrid": {
+    "n": 50,
+    "median": 4060.3550109999996,
+    "p95": 4276.4600198,
+    "q1": 3982.002186,
+    "q3": 4133.6953555,
+    "iqr": 151.69316949999984,
+    "stdev": 132.54254044220062,
+    "mean": 4057.06286922,
+    "throughput_at_median": 2462.838833774085,
+    "throughput_unit": "rows/s",
+    "trial_median_range": [
+     3848.1184515,
+     4177.8930335000005
+    ]
+   },
+   "cubriddb": {
+    "n": 50,
+    "median": 2215.9331815,
+    "p95": 2438.34597855,
+    "q1": 2174.46045375,
+    "q3": 2275.89907425,
+    "iqr": 101.43862050000007,
+    "stdev": 107.55177735181611,
+    "mean": 2237.96101366,
+    "throughput_at_median": 4512.771451542976,
+    "throughput_unit": "rows/s",
+    "trial_median_range": [
+     2152.0650645,
+     2365.176008
+    ]
+   },
+   "time_ratio": 1.8323454176770264,
+   "trial_medians_overlap": false
+  },
+  "fetchone_10000": {
+   "pycubrid": {
+    "n": 150,
+    "median": 41.276052,
+    "p95": 48.35305365000001,
+    "q1": 39.393687750000005,
+    "q3": 42.91285525,
+    "iqr": 3.5191674999999947,
+    "stdev": 3.281390703222319,
+    "mean": 41.83953001333333,
+    "throughput_at_median": 242271.23272351726,
+    "throughput_unit": "rows/s",
+    "trial_median_range": [
+     38.7150585,
+     42.5180175
+    ]
+   },
+   "cubriddb": {
+    "n": 150,
+    "median": 32.309684000000004,
+    "p95": 40.507754150000004,
+    "q1": 30.1364155,
+    "q3": 33.920142000000006,
+    "iqr": 3.7837265000000073,
+    "stdev": 3.531879184460745,
+    "mean": 32.82129251333333,
+    "throughput_at_median": 309504.7292941645,
+    "throughput_unit": "rows/s",
+    "trial_median_range": [
+     29.1127545,
+     35.1508615
+    ]
+   },
+   "time_ratio": 1.2775133300591859,
+   "trial_medians_overlap": false
+  },
+  "fetchmany_10000": {
+   "pycubrid": {
+    "n": 150,
+    "median": 41.489671,
+    "p95": 51.32732985,
+    "q1": 39.842273999999996,
+    "q3": 43.21036825,
+    "iqr": 3.3680942500000057,
+    "stdev": 4.334072347879042,
+    "mean": 42.427210413333334,
+    "throughput_at_median": 241023.84422378283,
+    "throughput_unit": "rows/s",
+    "trial_median_range": [
+     38.8002155,
+     43.546088499999996
+    ]
+   },
+   "cubriddb": {
+    "n": 150,
+    "median": 32.918553,
+    "p95": 40.99064885,
+    "q1": 31.098447750000002,
+    "q3": 34.7714965,
+    "iqr": 3.673048749999996,
+    "stdev": 3.566728699066673,
+    "mean": 33.40745972,
+    "throughput_at_median": 303780.05983434326,
+    "throughput_unit": "rows/s",
+    "trial_median_range": [
+     29.649966,
+     35.110346500000006
+    ]
+   },
+   "time_ratio": 1.2603734738887216,
+   "trial_medians_overlap": false
+  },
+  "fetchall_10000": {
+   "pycubrid": {
+    "n": 150,
+    "median": 41.641495500000005,
+    "p95": 53.275239700000014,
+    "q1": 39.4855565,
+    "q3": 45.15589425,
+    "iqr": 5.670337750000002,
+    "stdev": 4.799578410723722,
+    "mean": 42.94242912,
+    "throughput_at_median": 240145.07356009822,
+    "throughput_unit": "rows/s",
+    "trial_median_range": [
+     38.116649499999994,
+     47.0446455
+    ]
+   },
+   "cubriddb": {
+    "n": 150,
+    "median": 33.745110999999994,
+    "p95": 44.563515200000005,
+    "q1": 31.61114125,
+    "q3": 36.12990225,
+    "iqr": 4.518761000000001,
+    "stdev": 4.381545695785784,
+    "mean": 34.428695313333336,
+    "throughput_at_median": 296339.2237767421,
+    "throughput_unit": "rows/s",
+    "trial_median_range": [
+     29.5691705,
+     36.023424000000006
+    ]
+   },
+   "time_ratio": 1.2340008453372702,
+   "trial_medians_overlap": false
+  }
+ },
+ "prepared_batch": {
+  "executemany_100_prepared": {
+   "pycubrid": {
+    "n": 250,
+    "median": 13.916534500000001,
+    "p95": 16.32069255,
+    "q1": 13.337335000000001,
+    "q3": 14.705867750000001,
+    "iqr": 1.36853275,
+    "stdev": 1.215538631480503,
+    "mean": 14.155869000000001,
+    "throughput_at_median": 7185.696985122266,
+    "throughput_unit": "rows/s",
+    "trial_median_range": [
+     13.2373185,
+     14.717732000000002
+    ]
+   },
+   "cubriddb": {
+    "n": 250,
+    "median": 23.6092115,
+    "p95": 26.449831449999998,
+    "q1": 22.350502249999998,
+    "q3": 24.934245250000004,
+    "iqr": 2.5837430000000055,
+    "stdev": 1.709792490144788,
+    "mean": 23.753428388,
+    "throughput_at_median": 4235.634891914962,
+    "throughput_unit": "rows/s",
+    "trial_median_range": [
+     22.5291365,
+     25.1135825
+    ]
+   },
+   "time_ratio": 0.5894535910273836,
+   "trial_medians_overlap": false
+  },
+  "executemany_1000_prepared": {
+   "pycubrid": {
+    "n": 100,
+    "median": 117.8245235,
+    "p95": 131.40557365,
+    "q1": 114.65648075,
+    "q3": 121.83888625,
+    "iqr": 7.1824055000000016,
+    "stdev": 6.613483624492979,
+    "mean": 118.85408914,
+    "throughput_at_median": 8487.197489069413,
+    "throughput_unit": "rows/s",
+    "trial_median_range": [
+     115.2183715,
+     121.918552
+    ]
+   },
+   "cubriddb": {
+    "n": 100,
+    "median": 219.4878185,
+    "p95": 244.396052,
+    "q1": 215.089089,
+    "q3": 228.594303,
+    "iqr": 13.505213999999995,
+    "stdev": 10.36233465343685,
+    "mean": 222.95398224,
+    "throughput_at_median": 4556.061501882392,
+    "throughput_unit": "rows/s",
+    "trial_median_range": [
+     215.101922,
+     234.0621615
+    ]
+   },
+   "time_ratio": 0.5368157754959872,
+   "trial_medians_overlap": false
+  },
+  "executemany_10000_prepared": {
+   "pycubrid": {
+    "n": 50,
+    "median": 1091.652493,
+    "p95": 1143.0611185,
+    "q1": 1071.0155015,
+    "q3": 1118.0299015,
+    "iqr": 47.01440000000002,
+    "stdev": 30.656522513186708,
+    "mean": 1094.4253253,
+    "throughput_at_median": 9160.424277984954,
+    "throughput_unit": "rows/s",
+    "trial_median_range": [
+     1062.4512869999999,
+     1131.103392
+    ]
+   },
+   "cubriddb": {
+    "n": 50,
+    "median": 2215.9331815,
+    "p95": 2438.34597855,
+    "q1": 2174.46045375,
+    "q3": 2275.89907425,
+    "iqr": 101.43862050000007,
+    "stdev": 107.55177735181611,
+    "mean": 2237.96101366,
+    "throughput_at_median": 4512.771451542976,
+    "throughput_unit": "rows/s",
+    "trial_median_range": [
+     2152.0650645,
+     2365.176008
+    ]
+   },
+   "time_ratio": 0.49263782054161187,
+   "trial_medians_overlap": false
+  }
+ },
+ "concurrency": {
+  "1": {
+   "pycubrid": {
+    "throughput_qps": {
+     "n": 25,
+     "median": 1160.9876635830892,
+     "p95": 1289.5770506137194,
+     "q1": 1139.6196007893166,
+     "q3": 1245.835087650821,
+     "iqr": 106.21548686150436,
+     "stdev": 64.71062830922088,
+     "mean": 1185.2084948165061
+    },
+    "trial_median_qps": [
+     1112.5591872448072,
+     1267.3468656702873
+    ],
+    "query_p50_ms_median_of_trials": 0.83835,
+    "query_p95_ms_median_of_trials": 1.08446
+   },
+   "cubriddb": {
+    "throughput_qps": {
+     "n": 25,
+     "median": 1264.6265281541464,
+     "p95": 1355.1642563207888,
+     "q1": 1183.3788686674357,
+     "q3": 1327.709051574141,
+     "iqr": 144.33018290670543,
+     "stdev": 77.12247376458136,
+     "mean": 1252.8322910548861
+    },
+    "trial_median_qps": [
+     1157.7641903987437,
+     1342.4227254662228
+    ],
+    "query_p50_ms_median_of_trials": 0.79582,
+    "query_p95_ms_median_of_trials": 1.033
+   },
+   "throughput_ratio": 0.9180478487017595,
+   "trial_medians_overlap": true
+  },
+  "8": {
+   "pycubrid": {
+    "throughput_qps": {
+     "n": 25,
+     "median": 3783.8911095087437,
+     "p95": 4057.076529332963,
+     "q1": 3492.1339029061933,
+     "q3": 3928.296354880289,
+     "iqr": 436.1624519740958,
+     "stdev": 228.76336683304942,
+     "mean": 3747.3105718699944
+    },
+    "trial_median_qps": [
+     3452.877975411042,
+     3950.776446588895
+    ],
+    "query_p50_ms_median_of_trials": 2.01382,
+    "query_p95_ms_median_of_trials": 3.34784
+   },
+   "cubriddb": {
+    "throughput_qps": {
+     "n": 25,
+     "median": 1124.4558106499287,
+     "p95": 1196.0626636728093,
+     "q1": 1100.9003626920373,
+     "q3": 1170.3412238240915,
+     "iqr": 69.44086113205412,
+     "stdev": 67.43624380004039,
+     "mean": 1115.8235096328337
+    },
+    "trial_median_qps": [
+     1000.3028416853202,
+     1180.329756219089
+    ],
+    "query_p50_ms_median_of_trials": 0.87228,
+    "query_p95_ms_median_of_trials": 38.85174
+   },
+   "throughput_ratio": 3.365086536679176,
+   "trial_medians_overlap": false
+  },
+  "32": {
+   "pycubrid": {
+    "throughput_qps": {
+     "n": 25,
+     "median": 4021.6006833478746,
+     "p95": 4254.117188534039,
+     "q1": 3864.7220332252373,
+     "q3": 4140.194435951295,
+     "iqr": 275.47240272605814,
+     "stdev": 194.37241437626622,
+     "mean": 3995.2943655237195
+    },
+    "trial_median_qps": [
+     3858.5734346127506,
+     4101.629630388811
+    ],
+    "query_p50_ms_median_of_trials": 7.40385,
+    "query_p95_ms_median_of_trials": 13.27068
+   },
+   "cubriddb": {
+    "throughput_qps": {
+     "n": 25,
+     "median": 1077.7064633834138,
+     "p95": 1132.7434878132565,
+     "q1": 1053.8090087657026,
+     "q3": 1115.9159326217723,
+     "iqr": 62.10692385606967,
+     "stdev": 43.9917959024928,
+     "mean": 1075.9026511870313
+    },
+    "trial_median_qps": [
+     1002.249595257396,
+     1122.7045536173252
+    ],
+    "query_p50_ms_median_of_trials": 0.92091,
+    "query_p95_ms_median_of_trials": 173.01071
+   },
+   "throughput_ratio": 3.731628991740691,
+   "trial_medians_overlap": false
+  }
+ },
+ "peak_rss_kb": {
+  "pycubrid": [
+   43532,
+   44564,
+   44452,
+   43216,
+   43464
+  ],
+  "cubriddb": [
+   40936,
+   39760,
+   39984,
+   39980,
+   40648
+  ]
+ },
+ "excluded": [
+  {
+   "case": "fetch_size 1,000 and 10,000",
+   "reason": "CUBRIDdb has no fetch size setting"
+  },
+  {
+   "case": "asyncio",
+   "reason": "CUBRIDdb has no asyncio API"
+  },
+  {
+   "case": "execute without commit",
+   "reason": "part of the INSERT, UPDATE and DELETE cases, not a finished write"
+  },
+  {
+   "case": "Python heap peak",
+   "reason": "tracemalloc does not see the memory that CUBRIDdb allocates in C"
+  }
+ ],
+ "raw_sha256": {
+  "cubriddb_t1.json": "b401d7e66b27eee1c8070655fbbd45b62dcd259c5c1234512f082f7d8df33aca",
+  "cubriddb_t2.json": "c14403a9a6a69eeeb9e814c7d4708ab3159b2d7012922111eb31346a3f1f996f",
+  "cubriddb_t3.json": "fd8ef9b819880b1e6eeacd1902ea9f2738e5f980d13631a90bccd5d4bc7c3305",
+  "cubriddb_t4.json": "3960238c9e2b750f900b86a88eaed174d036f7dbf7c76aac144bee2b17cc8e43",
+  "cubriddb_t5.json": "81d496bdad88054f0c981bfcdf89e2ac41dea725c23c151762e67edc50254490",
+  "drivers.json": "7c5b858c5a8077990702b6b501e62eec9ede7f8efdc8920ba6c7dca43f69263d",
+  "pycubrid_t1.json": "dc80c1614a3f253aa94ea1d79df2f5e925a928d0884213df2b54d724d4c994dd",
+  "pycubrid_t2.json": "689b4567e5cba739015a7a8c5599237b413084530a3e66e155ba13b6891e5924",
+  "pycubrid_t3.json": "ddef6c88bd09f5895d73439b03570e2949db8fef9f0cabca06559ed2d425084a",
+  "pycubrid_t4.json": "aa2bb34b52310a26dbdd7a89efea721fe443bd85f2f0807f60d6c6faab221a8c",
+  "pycubrid_t5.json": "63b7896d02f05074ac6afe1046c117280fd138d71fbe40a6ce688e4bf0387f65"
+ }
+}
