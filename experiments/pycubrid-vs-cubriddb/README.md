@@ -65,7 +65,7 @@ virtual machine. Ratios are pycubrid time divided by CUBRIDdb time.
 
 ```bash
 # 1. The server. Use a disposable one: the harness creates and drops bench797_* tables.
-docker run -d --name cubrid-bench-114 -e CUBRID_DB=testdb -p 33000:33000 cubrid/cubrid:11.4
+docker run -d --name cubrid-bench-114 -e CUBRID_DB=testdb -p 127.0.0.1:33000:33000 cubrid/cubrid:11.4
 
 # 2. The drivers, each in its own virtualenv with the same Python version.
 scripts/build_cubriddb.sh v11.3.0.51 /tmp/cubriddb python3.12

@@ -226,6 +226,8 @@ def load_plan(run_dir: Path) -> dict[str, Any]:
             plan["found"][side]["module"]
         plan["prepared_batch"]
         int(plan["trials"])
+        if plan.get("found_after", plan["found"]) != plan["found"]:
+            raise NotMeasured(["a driver or the server changed while the trials ran"])
     except (KeyError, TypeError, AttributeError, ValueError) as exc:
         raise NotMeasured([f"{path.name} is incomplete: {exc!r}"]) from None
     return plan
@@ -596,24 +598,34 @@ def cmd_run(args: argparse.Namespace) -> int:
         for trial in range(1, args.trials + 1):
             # Alternate who goes first, so slow drift on the host is spread over both.
             for side in SIDES if trial % 2 else reversed(SIDES):
+                output = raw / f"{side}_t{trial}.json"
                 extra = [
                     "--trial",
                     str(trial),
                     "--driver-commit",
                     commits[side],
                     "--output",
-                    str(raw / f"{side}_t{trial}.json"),
+                    str(output),
                 ]
                 if args.prepared_batch and side == PYCUBRID:
                     extra.append("--prepared-batch")
                 if subprocess.run(_harness(pythons[side], side, server, *extra)).returncode != 0:
                     sys.stderr.write(f"{side} trial {trial} failed\n")
+                    if output.exists():
+                        # It can be complete, and a later report must not take it for a success.
+                        output.rename(output.with_suffix(".failed"))
                     failed = True
                     break
             if failed:
                 break
     finally:
         subprocess.run(_harness(pythons[PYCUBRID], PYCUBRID, server, "--drop-tables"), check=False)
+    # A trial records the path and version it loaded, not the build, so look at the builds again.
+    try:
+        plan["found_after"] = {side: probe(pythons[side], side, server) for side in SIDES}
+    except NotMeasured as exc:
+        plan["found_after"] = {"problems": exc.problems}
+    (raw / "drivers.json").write_text(json.dumps(plan, indent=1) + "\n", encoding="utf-8")
 
     _write_run_yaml(args, out_dir, found, image)
     return write_report(out_dir)

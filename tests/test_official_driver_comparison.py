@@ -7,6 +7,7 @@ import importlib
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Callable, cast
 
 import pytest
@@ -233,6 +234,7 @@ def test_a_refused_report_replaces_an_earlier_measured_one(tmp_path: Path) -> No
             _set("drivers.json", "found", "cubriddb", "server_build", value="10.2"),
             "one server_build",
         ),
+        (_set("drivers.json", "found_after", value={}), "changed while the trials ran"),
     ],
 )
 def test_incomplete_or_unlike_runs_are_not_measured(
@@ -345,6 +347,30 @@ def test_failed_trial_still_drops_the_tables_and_reports_not_measured(
     assert odc.main(_run_args(tmp_path)) == 1
     assert len(calls) == 2 and calls[-1][-1] == "--drop-tables"
     assert _report(tmp_path / "out")["status"] == "not_measured"
+
+
+def test_last_trial_that_fails_after_writing_its_file_is_not_measured(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def run(command: list[str], **kw: Any) -> Any:
+        if "--trial" not in command:
+            return SimpleNamespace(returncode=0)
+        number = int(command[command.index("--trial") + 1])
+        output = Path(command[command.index("--output") + 1])
+        side = output.name.split("_")[0]
+        output.write_text(json.dumps(_trial(side, number, False)), encoding="utf-8")
+        return SimpleNamespace(returncode=int((side, number) == failing))
+
+    monkeypatch.setattr(odc, "probe", lambda python, side, server: copy.deepcopy(FOUND[side]))
+    monkeypatch.setattr(odc, "container_image", lambda name, host, port: "cubrid/cubrid:11.4")
+    monkeypatch.setattr(odc, "_write_run_yaml", lambda *a: None)
+    monkeypatch.setattr(odc.subprocess, "run", run)
+
+    for name, failing, status in (("good", None, 0), ("bad", ("cubriddb", 3), 1)):
+        folder = tmp_path / name
+        folder.mkdir()
+        assert odc.main(_run_args(folder)) == status
+        assert odc.main(["report", str(folder / "out")]) == status
 
 
 def test_probe_timeout_does_not_reveal_the_password(monkeypatch: pytest.MonkeyPatch) -> None:
