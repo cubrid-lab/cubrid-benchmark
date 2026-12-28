@@ -289,7 +289,7 @@ def classify_run(paired: dict[str, Any]) -> str:
         if paired["by_step"][worker][step_name]["verdict"] == "WIN":
             hot_path_win = True
     if raw_mechanism_win and hot_path_win:
-        return "practical app-level win"
+        return "practical pre-ping hot-path win"
     if raw_mechanism_win:
         return "mechanism-only win"
     return "no measurable win"
@@ -301,7 +301,14 @@ def write_comparison_md(paired: dict[str, Any]) -> None:
         "# {0}".format(RUN_ID),
         "",
         "> Paired same-version A/B: `native` CHECK_CAS ping vs forced `select1` ping path.",
-        "> Verdict uses bootstrap 95% CI on paired trial deltas. Throughput delta > 0 is good; p50 delta < 0 is good.",
+        "> Verdict uses bootstrap 95% CI on paired trial deltas (n=7). Throughput delta > 0 is good;"
+        " p50 delta < 0 is good.",
+        "> This benchmark forces `pool_pre_ping` onto every checkout/session operation; it does not"
+        " represent steady-state workloads that reuse checked-out connections.",
+        "> The 95% CIs are computed from 7 paired trial-level deltas, so the tight intervals"
+        " reflect low repeatability variance on this host, not per-operation resampling.",
+        "> `ping_calls` is a worker-level counter that includes warmup and setup activity, so it"
+        " will exceed measured per-step `ops`.",
         "",
         "## Overall classification",
         "",
