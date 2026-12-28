@@ -15,9 +15,8 @@ def main() -> None:
     sweep_path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(
         "experiments/row-count-sweep/runs/2026-03-27_initial/raw/sweep.json"
     )
-    figures_dir = Path(
-        "experiments/row-count-sweep/runs/2026-03-27_initial/figures"
-    )
+    # A run keeps raw/ and figures/ side by side, so another run never overwrites this figure.
+    figures_dir = sweep_path.resolve().parent.parent / "figures"
     figures_dir.mkdir(parents=True, exist_ok=True)
 
     data = json.loads(sweep_path.read_text())

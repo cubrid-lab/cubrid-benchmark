@@ -221,6 +221,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   required measurement is missing. Optional full-suite tracks are reported instead of stopping
   the run. `inject_failure` checks this behaviour on demand. The scheduler state
   (`disabled_inactivity` since 2026-06-22) is recorded in `RUNBOOK.md`.
+- `scripts/generate_sweep_charts.py` draws into the folder of the run it reads. It always wrote into
+  the 2026-03-27 run, so charting another run replaced that run's committed figure.
+- `scripts/aggregate_native_ping_hotpath.py` regenerates the committed 2026-04-22 report exactly.
+
+### Removed
+- `scripts/generate_run_yaml.py` (#74). It wrote a `run.yaml` without a `comparison_identity`, so the
+  comparison tools could not use the run. Record a run with `scripts/run_provenance.py capture`.
 
 ### Added
 - `requirements-dev.txt` for the offline tests (PyYAML, jsonschema format checks),

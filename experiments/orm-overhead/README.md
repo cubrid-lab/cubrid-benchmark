@@ -133,6 +133,12 @@ The bootstrap 95% CIs are computed from 7 paired trial-level deltas, so the tigh
 
 Methodology caveat: this is intentionally a ping-heavy benchmark that models short-lived checkout/session-per-op workloads with `pool_pre_ping=True` — not a claim that all ORM workloads speed up by the same amount, and not evidence about steady-state workloads that reuse checked-out connections. Trial order was randomized but not counterbalanced (`select1` ran first in 6 of 7 trials), so residual order effects remain possible. The environment still reports **SQLAlchemy 2.0.48** locally, not 2.0.49, so the result should be interpreted as valid for the verified installed stack captured in `run.yaml`.
 
+To regenerate the derived artifacts of this run from its raw JSON outputs, run:
+
+```bash
+python3 scripts/aggregate_native_ping_hotpath.py
+```
+
 ## Results: 2026-03-28_first-measurement (Baseline)
 
 ### p50 Latency (ms)
