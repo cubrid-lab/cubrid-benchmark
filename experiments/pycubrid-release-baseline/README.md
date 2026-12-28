@@ -5,6 +5,35 @@
 > does pycubrid compare with the official CUBRIDdb driver?
 > **Tracking issue**: [cubrid-lab/pycubrid#797](https://github.com/cubrid-lab/pycubrid/issues/797)
 
+## Correction (2026-12-28): CUBRIDdb was probably built with an unoptimized CCI
+
+What the records of this experiment show:
+
+- The [reproduction steps](#reproduction) build CCI, the C library inside CUBRIDdb, with
+  `cmake ../` and no build type. `run.yaml` says that the driver was "built as in sqlalchemy-cubrid
+  ci.yml", and
+  [that workflow on the day of the run](https://github.com/cubrid-lab/sqlalchemy-cubrid/blob/ea9392e8e5efea626a3777db3fb923ca7200b6ad/.github/workflows/ci.yml#L548-L552)
+  has the same command.
+- At the CCI commit of this run,
+  [`cmake` without a build type selects `Debug`](https://github.com/CUBRID/cubrid-cci/blob/7d1eb8f40f04089b8218d08e36e2c24a2de11b24/CMakeLists.txt#L37-L40):
+  `-g -fno-inline` and no `-O` flag. CCI's own `build.sh` makes a release build by default
+  (`RelWithDebInfo`, with `-O2`).
+- The run kept no build log, build type or checksum of the extension. The `Debug` build is what
+  the records point to; nothing in this repository confirms it directly.
+
+What this means for the results:
+
+- Do not read the CUBRIDdb numbers, or the pycubrid / CUBRIDdb ratios, as a comparison with a
+  release build of CUBRIDdb. An optimized CCI is not expected to be slower, so the gap to a release
+  build can be larger than the ratios below. No run in this repository measures both builds, so the
+  size of the effect is not known.
+- pycubrid `main` against 1.10.0 does not use CUBRIDdb and is not affected.
+- [pycubrid-executemany-overhead](../pycubrid-executemany-overhead/README.md#disclosed-deviations)
+  records a build with CCI's `build.sh`. The CUBRIDdb numbers of the two experiments therefore
+  probably come from different builds.
+
+The run folder is unchanged.
+
 ## Methodology
 
 - **One server for every driver**: CUBRID 11.4.6 in Docker (`cubrid/cubrid:11.4`), database
@@ -79,7 +108,7 @@ the timing and percentile conventions of `phase_decomposed_bench.py`.
 
 | Run ID | Date | Label | Comparable Group | Compares To | Key Finding |
 |--------|------|-------|-----------------|-------------|-------------|
-| [2026-10-11_main-vs-1.10.0-vs-cubriddb](runs/2026-10-11_main-vs-1.10.0-vs-cubriddb/derived/summary.md) | 2026-10-11 | main-vs-1.10.0-vs-cubriddb | devbox-i5-9400F-linux5.15.0-198-docker29.2.1-cubrid114 | — | No main-vs-1.10.0 regression detected (the rule detects slowdowns of 5-26% or more for most cases, much larger ones for execute-only and executemany 100); pycubrid is 1.10-1.49x slower than CUBRIDdb except on commit-bound writes, and scales under threads where CUBRIDdb does not |
+| [2026-10-11_main-vs-1.10.0-vs-cubriddb](runs/2026-10-11_main-vs-1.10.0-vs-cubriddb/derived/summary.md) | 2026-10-11 | main-vs-1.10.0-vs-cubriddb | devbox-i5-9400F-linux5.15.0-198-docker29.2.1-cubrid114 | — | No main-vs-1.10.0 regression detected (the rule detects slowdowns of 5-26% or more for most cases, much larger ones for execute-only and executemany 100); pycubrid is 1.10-1.49x slower than CUBRIDdb except on commit-bound writes, and scales under threads where CUBRIDdb does not (CUBRIDdb probably used an unoptimized CCI, see the [correction](#correction-2026-12-28-cubriddb-was-probably-built-with-an-unoptimized-cci)) |
 
 ## Latest Conclusion (2026-10-11)
 
@@ -145,6 +174,8 @@ cases with the widest spread (the execute-only phases and executemany 100), this
 rule out large slowdowns.
 
 ### pycubrid main vs CUBRIDdb
+
+In this run CUBRIDdb probably used an unoptimized build of CCI: see the [correction](#correction-2026-12-28-cubriddb-was-probably-built-with-an-unoptimized-cci).
 
 | Case | pycubrid (ms) | CUBRIDdb (ms) | pycubrid / CUBRIDdb |
 |---|---:|---:|---:|
@@ -232,6 +263,8 @@ uv venv -p python3.12 venv-v1100   && uv pip install -p venv-v1100/bin/python   
 uv venv -p python3.12 venv-cubriddb
 git clone --branch v11.3.0.51 --depth 1 --recurse-submodules \
   https://github.com/CUBRID/cubrid-python.git cubrid-python
+# As recorded for this run. Without a build type, cmake makes a Debug build of CCI. For a new
+# comparison add -DCMAKE_BUILD_TYPE=RelWithDebInfo, which is what CCI's own release build uses.
 (cd cubrid-python/cci-src && mkdir -p build_x86_64_release && cd build_x86_64_release \
   && cmake ../ && make -j"$(nproc)")
 printf '#!/bin/bash\nexit 0\n' > cubrid-python/build_cci.sh   # as in sqlalchemy-cubrid ci.yml

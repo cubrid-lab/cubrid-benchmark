@@ -42,6 +42,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
     organization.
   - `tests/test_docs.py` checks links, documented `make` targets, organization URLs and the
     historical framing.
+- `experiments/pycubrid-release-baseline/README.md` has a correction: its records point to a CUBRIDdb
+  built with an unoptimized `Debug` CCI, so its CUBRIDdb numbers and the pycubrid / CUBRIDdb ratios
+  are not a comparison with a release build. The run folder is unchanged.
 
 ### Changed
 - The maintained Python workloads have explicit scenario contracts (`SCENARIOS` in each module,
