@@ -20,7 +20,7 @@ def main() -> None:
     figures_dir.mkdir(parents=True, exist_ok=True)
 
     data = json.loads(sweep_path.read_text())
-    sweep = data["sweep"]
+    metadata, sweep = data["metadata"], data["sweep"]
 
     row_counts = [int(k) for k in sweep.keys()]
     execute_ms = [sweep[str(rc)]["execute"]["mean_ms"] for rc in row_counts]
@@ -74,7 +74,11 @@ def main() -> None:
         ax3.annotate(f"{v:.1f}µs", xy=(i, v), xytext=(0, 3), textcoords="offset points",
                      ha="center", fontsize=9, fontweight="bold")
 
-    fig.suptitle("pycubrid SELECT Fetch Scaling (200 iter, optimized build 16a8634)", y=1.02)
+    fig.suptitle(
+        f"pycubrid {metadata['pycubrid_version']} SELECT Fetch Scaling "
+        f"({metadata['iterations']} iterations)",
+        y=1.02,
+    )
     fig.tight_layout()
     fig.savefig(figures_dir / "row_count_scaling.png", dpi=150, bbox_inches="tight")
     plt.close(fig)

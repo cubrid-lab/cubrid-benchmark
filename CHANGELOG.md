@@ -222,7 +222,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   the run. `inject_failure` checks this behaviour on demand. The scheduler state
   (`disabled_inactivity` since 2026-06-22) is recorded in `RUNBOOK.md`.
 - `scripts/generate_sweep_charts.py` draws into the folder of the run it reads. It always wrote into
-  the 2026-03-27 run, so charting another run replaced that run's committed figure.
+  the 2026-03-27 run, so charting another run replaced that run's committed figure. The title now
+  gives the version and iteration count of the run instead of those of the 2026-03-27 run.
 - `scripts/aggregate_native_ping_hotpath.py` regenerates the committed 2026-04-22 report exactly.
 
 ### Removed

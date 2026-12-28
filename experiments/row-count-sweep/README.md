@@ -30,8 +30,9 @@ cost in SELECT operations? How does per-row fetch cost amortize?
 
 ![Row Count Scaling](runs/2026-03-27_initial/figures/row_count_scaling.png)
 
-`scripts/generate_sweep_charts.py <run>/raw/sweep.json` draws this figure into the run's `figures/`
-folder. It needs `matplotlib` and `numpy`.
+`python3 scripts/generate_sweep_charts.py <run>/raw/sweep.json` draws this figure into the run's
+`figures/` folder, with the version and iteration count of that run in the title. It needs
+`matplotlib` and `numpy`.
 
 ## Analysis
 
