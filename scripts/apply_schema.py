@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import importlib
 import os
 from pathlib import Path
@@ -49,7 +50,9 @@ def apply_cubrid() -> None:
         conn.close()
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    # Without this, --help or a mistyped option would drop and recreate the tables.
+    argparse.ArgumentParser(description=__doc__).parse_args(argv)
     apply_cubrid()
     print("Schema and seed applied to CUBRID.")
     return 0

@@ -24,6 +24,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 emit_benchforge_v2 = cast(Any, importlib.import_module("scripts.emit_benchforge_v2"))
+apply_schema = cast(Any, importlib.import_module("scripts.apply_schema"))
 
 EXECUTABLE_PATHS = (
     ".github/workflows",
@@ -43,8 +44,10 @@ FOREIGN_DATABASE = re.compile(
     r"""
       pymysql | mysqlclient | MySQLdb | mysql2 | go-sql-driver | sqlx-mysql | mysql_async
     | asyncpg | psycopg | lib/pq | jackc/pgx | tokio-postgres
-    | \b(?:mysql|mariadb|postgres|postgresql)(?:\+\w+)?://
+    | \b(?:mysql|mariadb|postgres|postgresql|sqlite)(?:\+\w+)?://
+    | \b(?:import|from)\s+(?:sqlite3|aiosqlite)\b | \b(?:better-sqlite3|go-sqlite3|rusqlite)\b
     | \bimage:\s*["']?(?:[\w./-]+/)?(?:mysql|mariadb|postgres)\b
+    | \bdocker\s+(?:container\s+)?(?:run|create|pull)\b.*?\s(?:[\w./-]+/)?(?:mysql|mariadb|postgres)(?=[\s:@"']|$)
     | \b(?:MYSQL|MARIADB|POSTGRES)_[A-Z]+\b
     """,
     re.VERBOSE | re.IGNORECASE,
@@ -117,6 +120,10 @@ def test_executable_files_use_no_other_database() -> None:
         "create_engine('mysql+pymysql://localhost/benchdb')",
         "psycopg[binary]>=3",
         'host=_env("MYSQL_HOST", "localhost"),',
+        "docker run -d mysql:8.0",
+        "docker run -d --name db -p 5432:5432 docker.io/library/postgres",
+        "import sqlite3",
+        'create_engine("sqlite:///bench.db")',
     ],
 )
 def test_scan_finds_another_database(line: str) -> None:
@@ -129,10 +136,24 @@ def test_scan_finds_another_database(line: str) -> None:
         "# The retired MySQL comparison is kept in Git history.",
         "        image: cubrid/cubrid:11.4",
         'dsn: "cubrid://dba:@localhost:33000/benchdb"',
+        "docker run -d --name cubrid-bench -p 33000:33000 cubrid/cubrid:11.4",
     ],
 )
 def test_scan_accepts_cubrid_and_prose(line: str) -> None:
     assert not _foreign_lines("python/new_module.py", line)
+
+
+@pytest.mark.parametrize("argument", ["--help", "--with-mysql", "extra"])
+def test_schema_script_checks_its_arguments_before_it_drops_tables(
+    argument: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    applied: list[bool] = []
+    monkeypatch.setattr(apply_schema, "apply_cubrid", lambda: applied.append(True))
+    with pytest.raises(SystemExit):
+        apply_schema.main([argument])
+    assert not applied
+    assert apply_schema.main([]) == 0
+    assert applied == [True]
 
 
 def test_every_started_database_is_cubrid() -> None:
