@@ -24,7 +24,8 @@ repeatable for any pycubrid build with one command.
   build script (CMake build type `RelWithDebInfo`). It records the build type and the compiler flags
   that it finds in the installed extension. The build, the run and the report refuse a record
   without them, another build type such as `Debug`, and code built without optimization.
-- **Correctness:** each measured result is checked outside the timed region.
+- **Correctness:** each measured result is checked, outside the timed region except in the thread
+  test: there the workers check each row while the clock runs, so the throughput includes the check.
 - **No silent fallback:** if a driver, a trial or a case is missing or failed, the report says
   `not measured` with the reasons, has no numbers, and the command exits with status 1.
 - **Reading a row:** the report shows the range of the trial medians for each driver. When the
@@ -73,8 +74,10 @@ python scripts/official_driver_comparison.py run \
   --cubriddb-commit c63ab9c51353e5c80e02dd2c1a19d4640acb29f5 \
   --cubrid-container cubrid-bench-114 --prepared-batch --trials 5 \
   --shared-host cloud-vm \
-  --out-dir experiments/pycubrid-vs-cubriddb/runs/<date>_<label>
+  --out-dir experiments/pycubrid-vs-cubriddb/runs/2027-01-15_pycubrid-1.18.0-cubrid-11.4
 ```
+
+Replace the date and the label in `--out-dir`; an existing folder is refused.
 
 `--pycubrid` also takes a 40-character commit of a pycubrid that was installed from Git.
 `python scripts/official_driver_comparison.py report <run-dir>` builds the report again from the
