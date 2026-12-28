@@ -81,12 +81,17 @@ python scripts/official_driver_comparison.py run \
   --cubriddb-python /tmp/cubriddb/venv/bin/python \
   --cubriddb-commit c63ab9c51353e5c80e02dd2c1a19d4640acb29f5 \
   --cubrid-container cubrid-bench-114 --prepared-batch --trials 5 \
+  --shared-host cloud-vm \
   --out-dir experiments/pycubrid-vs-cubriddb/runs/<date>_<label>
 ```
 
 `--pycubrid` also takes a 40-character commit of a pycubrid that was installed from Git.
 `python scripts/official_driver_comparison.py report <run-dir>` builds the report again from the
 raw files.
+
+Use `--shared-host <kind>` on a shared or temporary machine. The run is then not comparable with any
+other run, because nothing shows that two runs had the same machine. Use `--fixed-host <name>` only
+for a dedicated benchmark machine. With neither, the run records the host's name.
 
 A new run records its own command, without the password, and the host's name and memory in
 `run.yaml`. The first run, 2026-12-28, was made before that, so its exact command and memory size

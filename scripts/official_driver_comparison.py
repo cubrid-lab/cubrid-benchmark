@@ -729,6 +729,9 @@ def _write_run_yaml(
         measurement_protocol="driver_baseline_bench.py, verified, drivers alternated",
     )
     identity = run_provenance.capture_identity(capture, {})
+    if args.shared_host:
+        # Nothing shows that another run had the same machine, so this run is a group of its own.
+        identity["host_class"] = f"shared:{args.shared_host}:{out_dir.name}"
     identity["cubrid_build"] = found[PYCUBRID]["server_build"]
     identity["python"] = found[PYCUBRID]["python"]
     build = found[CUBRIDDB]["build"]
@@ -785,7 +788,15 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--db", default="testdb")
     run.add_argument("--user", default="dba")
     run.add_argument("--password", default="")
-    run.add_argument("--fixed-host", default=None, help="operator's name for a dedicated machine")
+    machine = run.add_mutually_exclusive_group()
+    machine.add_argument(
+        "--fixed-host", default=None, help="operator's name for a dedicated machine"
+    )
+    machine.add_argument(
+        "--shared-host",
+        default=None,
+        help="kind of a shared or temporary machine; the run is then comparable with no other run",
+    )
     run.add_argument("--notes", default="")
     report = sub.add_parser("report", help="rebuild derived/ from an existing run folder")
     report.add_argument("run_dir")

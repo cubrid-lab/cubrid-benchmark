@@ -116,6 +116,7 @@ or gate runs it.
    version.
 4. Run `scripts/official_driver_comparison.py run` with both interpreters, the expected pycubrid
    version, the expected CUBRIDdb commit and a new run folder. Use five trials, and at least three.
+   Name a shared or temporary machine with `--shared-host`, never with `--fixed-host`.
 5. Read `derived/comparison.md`. If it says `not measured`, fix the listed reasons and use a new
    run folder. Never edit the files of a run.
 6. Add the run to the

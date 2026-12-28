@@ -582,6 +582,20 @@ def test_run_record_has_the_lifecycle_host_and_command(
     assert 'role: candidate\narm: candidate\ncompares_to: "a"\n' in changed
 
 
+def test_shared_host_does_not_claim_a_fixed_machine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = tmp_path / "runs"
+    first = _write_run(monkeypatch, runs / "a", copy.deepcopy(FOUND), "--shared-host", "cloud-vm")
+    assert '  host_class: "shared:cloud-vm:a"\n' in first
+    assert '  cubriddb_cci_build_type: "RelWithDebInfo"\n' in first
+    second = _write_run(monkeypatch, runs / "b", copy.deepcopy(FOUND), "--shared-host", "cloud-vm")
+    assert "role: baseline\narm: baseline\ncompares_to: null\n" in second
+
+    with pytest.raises(SystemExit):
+        odc.main(_run_args(tmp_path, "--shared-host", "x", "--fixed-host", "y"))
+
+
 def test_only_a_measured_run_becomes_the_baseline(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
