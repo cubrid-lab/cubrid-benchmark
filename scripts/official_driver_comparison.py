@@ -39,6 +39,7 @@ from typing import Any
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 
+import cubriddb_build_record  # noqa: E402
 import run_provenance  # noqa: E402
 import summarize_driver_baseline as stats  # noqa: E402
 
@@ -179,6 +180,9 @@ def identity_problems(
             problems.append("the loaded CUBRIDdb extension is not the one the build recorded")
         if not COMMIT.fullmatch(str(build.get("cci_commit"))):
             problems.append("the CUBRIDdb build does not record its CCI commit")
+        problems += cubriddb_build_record.build_problems(
+            build.get("cci_build_type"), build.get("compiler_flags")
+        )
     for key in ("python", "server_build"):
         if ours[key] != official[key]:
             problems.append(f"the drivers do not share one {key}: {ours[key]} and {official[key]}")
@@ -456,6 +460,8 @@ def render(report: Mapping[str, Any]) -> str:
         f"- **CUBRIDdb:** `{build['ref']}`, commit `{build['commit']}`,"
         f" CCI `{build['cci_commit']}`,"
         f" {build['compiler']}",
+        f"- **CUBRIDdb build:** CCI build type `{build['cci_build_type']}`; compiler flags found in"
+        f" the extension: {'; '.join(f'`{flags}`' for flags in build['compiler_flags'])}",
         f"- **Server:** CUBRID {report['server_build']}",
         f"- **Client:** {env['python']}, {env['cpu']} ({env['cpu_count']} CPUs), {env['os']}",
         f"- **Trials:** {report['trials_per_driver']} per driver, one process each, order"
@@ -736,6 +742,7 @@ def _write_run_yaml(
         "cubriddb_commit": build["commit"],
         "cubriddb_cci_commit": build["cci_commit"],
         "cubriddb_compiler": build["compiler"],
+        "cubriddb_cci_build_type": build["cci_build_type"],
         "cubriddb_extension_sha256": build["extension_sha256"],
     }
     group = run_provenance.derive_comparable_group(identity)

@@ -110,7 +110,8 @@ Purpose: compare one pycubrid build with one build of CUBRIDdb, when somebody as
 or gate runs it.
 
 1. Start a disposable CUBRID 11.4 server and leave the machine otherwise idle.
-2. Build the official driver from a pinned tag or commit with `scripts/build_cubriddb.sh`.
+2. Build the official driver from a pinned tag or commit with `scripts/build_cubriddb.sh`. It makes a
+   release build and fails if the extension was compiled without optimization.
 3. Install the pycubrid release or commit to measure into its own virtualenv, with the same Python
    version.
 4. Run `scripts/official_driver_comparison.py run` with both interpreters, the expected pycubrid

@@ -20,6 +20,10 @@ repeatable for any pycubrid build with one command.
 - **Identity:** the run stops if a driver is not the requested one. For CUBRIDdb,
   `scripts/build_cubriddb.sh` records the source commit, the CCI commit, the compiler and the
   SHA-256 of the extension, and the run checks the installed extension against that record.
+- **Release build:** the script builds CCI, the C library inside CUBRIDdb, with CCI's own release
+  build script (CMake build type `RelWithDebInfo`). It records the build type and the compiler flags
+  that it finds in the installed extension. The build, the run and the report refuse a record
+  without them, another build type such as `Debug`, and code built without optimization.
 - **Correctness:** each measured result is checked outside the timed region.
 - **No silent fallback:** if a driver, a trial or a case is missing or failed, the report says
   `not measured` with the reasons, has no numbers, and the command exits with status 1.

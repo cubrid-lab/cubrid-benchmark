@@ -16,8 +16,11 @@ SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 odc = cast(Any, importlib.import_module("official_driver_comparison"))
+record = cast(Any, importlib.import_module("cubriddb_build_record"))
 
 COMMIT = "c" * 40
+RELEASE_FLAGS = ["GNU C++11 13.3.0 -g -ggdb -O2 -O2 -finline-functions", "GNU C17 13.3.0 -g -O2"]
+DEBUG_FLAGS = ["GNU C++11 13.3.0 -g -ggdb -fno-inline", "GNU C17 13.3.0 -g -O2"]
 FOUND: dict[str, dict[str, Any]] = {
     "pycubrid": {
         "module": "/venv-a/pycubrid/__init__.py",
@@ -37,6 +40,8 @@ FOUND: dict[str, dict[str, Any]] = {
             "commit": COMMIT,
             "cci_commit": "d" * 40,
             "compiler": "cc 13.3.0",
+            "cci_build_type": "RelWithDebInfo",
+            "compiler_flags": RELEASE_FLAGS,
             "extension_sha256": "e" * 64,
         },
         "python": "CPython 3.12.3",
@@ -128,6 +133,7 @@ def test_complete_run_reports_time_ratios_and_exclusions(tmp_path: Path) -> None
     assert len(report["raw_sha256"]) == 7
     text = (run_dir / "derived" / "comparison.md").read_text(encoding="utf-8")
     assert COMMIT in text and "11.4.7.1995" in text and "## Not compared" in text
+    assert "CCI build type `RelWithDebInfo`" in text and f"`{RELEASE_FLAGS[0]}`" in text
 
 
 def test_prepared_batch_is_a_separate_table(tmp_path: Path) -> None:
@@ -193,6 +199,9 @@ def _second_entry_without_samples(files: dict[str, dict[str, Any]]) -> None:
     entries.insert(0, empty)
 
 
+BUILD = ("drivers.json", "found", "cubriddb", "build")
+
+
 def _without(*keys: str) -> Change:
     def change(files: dict[str, dict[str, Any]]) -> None:
         target = files["drivers.json"]
@@ -211,6 +220,13 @@ def _without(*keys: str) -> Change:
         (_without("found", "pycubrid", "commit"), "drivers.json is incomplete"),
         (_without("found", "cubriddb", "build", "ref"), "drivers.json is incomplete"),
         (_without("found", "cubriddb", "build", "compiler"), "drivers.json is incomplete"),
+        (
+            _without("found", "cubriddb", "build", "cci_build_type"),
+            "build type of CUBRIDdb was not recorded",
+        ),
+        (_set(*BUILD, "cci_build_type", value="Debug"), "build type of CUBRIDdb is Debug"),
+        (_without("found", "cubriddb", "build", "compiler_flags"), "not record its compiler flags"),
+        (_set(*BUILD, "compiler_flags", value=DEBUG_FLAGS), "without optimization: GNU C++11"),
         (_set("drivers.json", "trials", value="3"), "drivers.json is incomplete"),
         (_set("drivers.json", "found_after", value=None), "interrupted"),
         (_worker("queries_per_round", value=1), "no valid samples for 1 workers"),
@@ -314,6 +330,37 @@ def test_unverified_drivers_are_refused(
     found[side].update(change)
     problems = odc.identity_problems(found, expected, COMMIT)
     assert any(reason in problem for problem in problems), problems
+
+
+def test_build_type_and_flags_are_read_from_the_build() -> None:
+    cache = "//Build type (default Debug)\nCMAKE_BUILD_TYPE:STRING={}\nCMAKE_AR:FILEPATH=/ar\n"
+    assert record.cmake_build_type(cache.format("Debug")) == "Debug"
+    assert record.cmake_build_type("CMAKE_AR:FILEPATH=/ar\n") is None
+
+    line = "    <d>   DW_AT_producer    : (indirect string, offset: 0x1756): {}\n"
+    dump = "".join(line.format(unit) for unit in [*RELEASE_FLAGS, RELEASE_FLAGS[0]])
+    assert record.compiler_flags(dump) == RELEASE_FLAGS
+    assert record.compiler_flags("") == []
+
+
+def test_only_an_optimized_release_build_has_no_problems() -> None:
+    assert record.build_problems("RelWithDebInfo", RELEASE_FLAGS) == []
+    assert record.build_problems("RelWithDebInfo", [])
+    assert record.build_problems("RelWithDebInfo", ["GNU C17 -O2 -O0"])
+    assert record.build_problems("Debug", RELEASE_FLAGS)
+    assert len(record.build_problems(None, DEBUG_FLAGS)) == 2
+
+
+def test_debug_build_leaves_no_run_behind(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    found = copy.deepcopy(FOUND)
+    found["cubriddb"]["build"].update(cci_build_type="Debug", compiler_flags=DEBUG_FLAGS)
+    monkeypatch.setattr(odc, "probe", lambda python, side, server: found[side])
+    monkeypatch.setattr(odc, "container_image", lambda *a: "cubrid/cubrid:11.4")
+    assert odc.main(_run_args(tmp_path)) == 1
+    assert "build type of CUBRIDdb is Debug" in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
 
 
 def test_source_build_is_accepted_by_its_commit() -> None:

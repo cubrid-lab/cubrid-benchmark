@@ -4,16 +4,18 @@
 # Usage: scripts/build_cubriddb.sh <git-ref> <work-dir> [python]
 #
 # Creates <work-dir>/venv and writes <work-dir>/venv/cubriddb-build.json: the driver commit, the
-# CCI commit, the compiler and the SHA-256 of the installed extension module.
+# CCI commit, the compiler, the CMake build type of CCI, the compiler flags found in the installed
+# extension module and its SHA-256.
 # scripts/official_driver_comparison.py refuses a CUBRIDdb that does not match this record, because
 # the version in the package metadata does not identify the source.
 #
-# Needs git, cmake, make, a C/C++ compiler, OpenSSL headers and the Python headers.
+# Needs git, cmake, make, GCC, binutils, OpenSSL and ncurses headers and the Python headers.
 set -euo pipefail
 
 REF=${1:?git ref of cubrid-python, for example v11.3.0.51}
 WORK=${2:?new work directory}
 PYTHON=${3:-python3.12}
+SCRIPTS=$(cd "$(dirname "$0")" && pwd)
 REPO=https://github.com/CUBRID/cubrid-python.git
 
 if [ -e "$WORK" ]; then
@@ -30,8 +32,10 @@ git -C "$WORK/src" submodule update -q --init --depth 1
 COMMIT=$(git -C "$WORK/src" rev-parse HEAD)
 CCI_COMMIT=$(git -C "$WORK/src/cci-src" rev-parse HEAD)
 
-mkdir -p "$WORK/src/cci-src/build_x86_64_release"
-(cd "$WORK/src/cci-src/build_x86_64_release" && cmake .. && make -j"$(nproc)") > "$WORK/cci-build.log" 2>&1 \
+# This is what setup.py does for a release: build_cci.sh runs CCI's own build.sh, whose default mode
+# "release" is the CMake build type RelWithDebInfo. Plain "cmake .." would be a Debug build without
+# optimization. build_cci.sh calls "sh build.sh", but build.sh needs bash.
+(cd "$WORK/src/cci-src" && MAKEFLAGS="-j$(nproc)" bash build.sh) > "$WORK/cci-build.log" 2>&1 \
   || { tail -20 "$WORK/cci-build.log" >&2; exit 1; }
 # setup.py calls build_cci.sh, which would build CCI again; the library is already there.
 printf '#!/bin/bash\nexit 0\n' > "$WORK/src/build_cci.sh"
@@ -39,25 +43,10 @@ printf '#!/bin/bash\nexit 0\n' > "$WORK/src/build_cci.sh"
 "$PYTHON" -m venv "$WORK/venv"
 "$WORK/venv/bin/python" -m pip install -q setuptools "$WORK/src"
 
-"$WORK/venv/bin/python" -I - "$WORK/venv/cubriddb-build.json" "$REPO" "$REF" "$COMMIT" "$CCI_COMMIT" \
-  "$(cc --version | head -1)" <<'PY'
-import hashlib
-import json
-import sys
-from pathlib import Path
-
-import _cubrid
-
-out, repository, ref, commit, cci_commit, compiler = sys.argv[1:]
-record = {
-    "repository": repository,
-    "ref": ref,
-    "commit": commit,
-    "cci_commit": cci_commit,
-    "compiler": compiler,
-    "extension_sha256": hashlib.sha256(Path(_cubrid.__file__).read_bytes()).hexdigest(),
-}
-Path(out).write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-print(json.dumps(record, indent=2))
-PY
+# Fails if the installed extension was not built with optimization.
+"$WORK/venv/bin/python" -I "$SCRIPTS/cubriddb_build_record.py" \
+  --out "$WORK/venv/cubriddb-build.json" \
+  --cmake-cache "$WORK/src/cci-src/build_x86_64_release/CMakeCache.txt" \
+  --repository "$REPO" --ref "$REF" --commit "$COMMIT" --cci-commit "$CCI_COMMIT" \
+  --compiler "$(cc --version | head -1)"
 echo "CUBRIDdb python: $WORK/venv/bin/python"
