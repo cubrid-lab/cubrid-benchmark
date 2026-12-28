@@ -196,8 +196,8 @@ def driver_commit(side: str, found: Mapping[str, Any]) -> str:
     return found["commit"] or f"pypi:{found['version']}"
 
 
-def container_image(name: str, host: str, port: int) -> str:
-    """The image of the container, once it is known to serve the measured endpoint."""
+def container_image(name: str, host: str, port: int) -> tuple[str, str]:
+    """Name and id of the container's image, once it is known to serve the measured endpoint."""
     image = run_provenance._run("docker", "inspect", "--format", "{{.Config.Image}}", name)
     used = run_provenance._run("docker", "inspect", "--format", "{{.Image}}", name)
     tagged = run_provenance._run("docker", "image", "inspect", "--format", "{{.Id}}", image)
@@ -212,7 +212,7 @@ def container_image(name: str, host: str, port: int) -> str:
         for b in bindings
     ):
         raise NotMeasured([f"container {name!r} does not publish CUBRID on {host} port {port}"])
-    return image
+    return image, used
 
 
 # --------------------------------------------------------------------------- report
@@ -592,7 +592,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     # Nothing is written until both drivers are known: a refused comparison leaves no run behind.
     # The container comes first, so that no other server on that port is sent the password.
     try:
-        image = container_image(args.cubrid_container, args.host, args.port)
+        image, image_id = container_image(args.cubrid_container, args.host, args.port)
         found = {side: probe(pythons[side], side, server) for side in SIDES}
         problems = identity_problems(found, args.pycubrid, args.cubriddb_commit)
         if args.trials < MIN_TRIALS:
@@ -646,7 +646,9 @@ def cmd_run(args: argparse.Namespace) -> int:
     # A trial records the path and version it loaded, not the build, so look at the builds again.
     # The image's digest is read next, so its tag must still be what the container runs.
     try:
-        container_image(args.cubrid_container, args.host, args.port)
+        _, id_after = container_image(args.cubrid_container, args.host, args.port)
+        if id_after != image_id:
+            raise NotMeasured(["the container runs another image than before the trials"])
         plan["found_after"] = {side: probe(pythons[side], side, server) for side in SIDES}
     except NotMeasured as exc:
         plan["found_after"] = {"problems": exc.problems}

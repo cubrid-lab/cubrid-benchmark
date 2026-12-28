@@ -19,6 +19,7 @@ odc = cast(Any, importlib.import_module("official_driver_comparison"))
 record = cast(Any, importlib.import_module("cubriddb_build_record"))
 
 COMMIT = "c" * 40
+IMAGE = ("cubrid/cubrid:11.4", "sha256:1")
 RELEASE_FLAGS = ["GNU C++11 13.3.0 -g -ggdb -O2 -O2 -finline-functions", "GNU C17 13.3.0 -g -O2"]
 DEBUG_FLAGS = ["GNU C++11 13.3.0 -g -ggdb -fno-inline", "GNU C17 13.3.0 -g -O2"]
 FOUND: dict[str, dict[str, Any]] = {
@@ -357,7 +358,7 @@ def test_debug_build_leaves_no_run_behind(
     found = copy.deepcopy(FOUND)
     found["cubriddb"]["build"].update(cci_build_type="Debug", compiler_flags=DEBUG_FLAGS)
     monkeypatch.setattr(odc, "probe", lambda python, side, server: found[side])
-    monkeypatch.setattr(odc, "container_image", lambda *a: "cubrid/cubrid:11.4")
+    monkeypatch.setattr(odc, "container_image", lambda *a: IMAGE)
     assert odc.main(_run_args(tmp_path)) == 1
     assert "build type of CUBRIDdb is Debug" in capsys.readouterr().err
     assert not (tmp_path / "out").exists()
@@ -392,7 +393,7 @@ def _run_args(tmp_path: Path, *extra: str) -> list[str]:
 def test_missing_driver_leaves_no_run_behind(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(odc, "container_image", lambda *a: "cubrid/cubrid:11.4")
+    monkeypatch.setattr(odc, "container_image", lambda *a: IMAGE)
     assert odc.main(_run_args(tmp_path)) == 1
     assert "could not run" in capsys.readouterr().err
     assert not (tmp_path / "out").exists()
@@ -407,7 +408,7 @@ def test_missing_official_driver_is_not_a_pycubrid_only_run(
         return FOUND[side]
 
     monkeypatch.setattr(odc, "probe", probe)
-    monkeypatch.setattr(odc, "container_image", lambda *a: "cubrid/cubrid:11.4")
+    monkeypatch.setattr(odc, "container_image", lambda *a: IMAGE)
     assert odc.main(_run_args(tmp_path)) == 1
     assert "cubriddb: the driver could not be loaded" in capsys.readouterr().err
     assert not (tmp_path / "out").exists()
@@ -427,7 +428,7 @@ def test_failed_trial_still_drops_the_tables_and_reports_not_measured(
         returncode = 1
 
     monkeypatch.setattr(odc, "probe", lambda python, side, server: copy.deepcopy(FOUND[side]))
-    monkeypatch.setattr(odc, "container_image", lambda name, host, port: "cubrid/cubrid:11.4")
+    monkeypatch.setattr(odc, "container_image", lambda name, host, port: IMAGE)
     monkeypatch.setattr(odc, "_write_run_yaml", lambda *a: None)
     monkeypatch.setattr(
         odc.subprocess, "run", lambda command, **kw: (calls.append(command), Done())[1]
@@ -450,7 +451,7 @@ def test_last_trial_that_fails_after_writing_its_file_is_not_measured(
         return SimpleNamespace(returncode=int((side, number) == failing))
 
     monkeypatch.setattr(odc, "probe", lambda python, side, server: copy.deepcopy(FOUND[side]))
-    monkeypatch.setattr(odc, "container_image", lambda name, host, port: "cubrid/cubrid:11.4")
+    monkeypatch.setattr(odc, "container_image", lambda name, host, port: IMAGE)
     monkeypatch.setattr(odc, "_write_run_yaml", lambda *a: None)
     monkeypatch.setattr(odc.subprocess, "run", run)
 
@@ -492,7 +493,7 @@ def test_container_image_is_the_one_behind_the_measured_port(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _docker(monkeypatch)
-    assert odc.container_image("bench", "127.0.0.1", 33114) == "cubrid/cubrid:11.4"
+    assert odc.container_image("bench", "127.0.0.1", 33114) == IMAGE
     for host, port in (("127.0.0.1", 33000), ("db.example.com", 33114), ("::1", 33114)):
         with pytest.raises(odc.NotMeasured, match="does not publish"):
             odc.container_image("bench", host, port)
@@ -512,7 +513,7 @@ def test_containers_on_other_loopback_addresses_are_told_apart(
         _docker(monkeypatch, ports=json.dumps(ports))
         for host in ("127.0.0.1", "::1", "localhost"):
             if host in accepted:
-                assert odc.container_image("bench", host, 33114) == "cubrid/cubrid:11.4"
+                assert odc.container_image("bench", host, 33114) == IMAGE
             else:
                 with pytest.raises(odc.NotMeasured, match="does not publish"):
                     odc.container_image("bench", host, 33114)
@@ -619,8 +620,11 @@ def test_password_goes_only_to_the_named_container(
     assert not (tmp_path / "out").exists()
 
 
-def test_image_tag_that_moves_during_the_trials_is_not_measured(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    "after", [None, ("cubrid/cubrid:11.4", "sha256:2")], ids=["unknown", "replaced"]
+)
+def test_image_that_changes_during_the_trials_is_not_measured(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, after: tuple[str, str] | None
 ) -> None:
     def run(command: list[str], **kw: Any) -> Any:
         if "--trial" in command:
@@ -632,11 +636,13 @@ def test_image_tag_that_moves_during_the_trials_is_not_measured(
 
     seen: list[str] = []
 
-    def image(name: str, host: str, port: int) -> str:
+    def image(name: str, host: str, port: int) -> tuple[str, str]:
         seen.append(name)
-        if len(seen) > 1:
+        if len(seen) == 1:
+            return IMAGE
+        if after is None:
             raise odc.NotMeasured(["cannot tell which image the container runs"])
-        return "cubrid/cubrid:11.4"
+        return after
 
     monkeypatch.setattr(odc, "probe", lambda python, side, server: copy.deepcopy(FOUND[side]))
     monkeypatch.setattr(odc, "container_image", image)
@@ -644,3 +650,4 @@ def test_image_tag_that_moves_during_the_trials_is_not_measured(
     monkeypatch.setattr(odc.subprocess, "run", run)
     assert odc.main(_run_args(tmp_path, "--trials", "3")) == 1
     assert _report(tmp_path / "out")["status"] == "not_measured"
+    assert odc.main(["report", str(tmp_path / "out")]) == 1
