@@ -14,6 +14,7 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"math/rand"
@@ -99,7 +100,8 @@ func parseDriver(dsn string) (driverName string, driverDSN string, err error) {
 	if strings.HasPrefix(dsn, "cubrid://") {
 		return "cubrid", dsn, nil
 	}
-	return "", "", fmt.Errorf("unsupported DSN scheme: %s", dsn)
+	// The DSN is not repeated: it can hold a password, and the message goes to stdout.
+	return "", "", errors.New("unsupported DSN: it must start with cubrid://")
 }
 
 // ---------------------------------------------------------------------------

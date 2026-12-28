@@ -17,7 +17,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Changed
 - Results from the full workflow run now name `pycubrid` or `sqlalchemy-cubrid` and `cubrid` instead
   of `mixed`. `emit_benchforge_v2.py` refuses `--database cubrid` when a benchmark in the file names
-  another database.
+  another database. `generate_report.py` shows no change for a row whose baseline has another driver
+  or database, such as an older `mixed` row.
+- `make down` and `make clean` also remove containers of services that `docker/compose.yml` no longer
+  has, such as MySQL.
 - `make tier0-go` runs its smoke test. The old filter, `TestTier0`, matched no test, so the target
   passed without connecting.
 - `tests/test_cubrid_only_lanes.py` scans the files that a lane can run and fails on the drivers,

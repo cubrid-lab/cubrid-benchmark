@@ -143,6 +143,7 @@ def _status_icon(status: str) -> str:
         "alert": "⚠️",
         "fail": "❌",
         "missing": "➖",
+        "not_comparable": "➖",
     }.get(status, "➖")
 
 
@@ -153,6 +154,7 @@ def _status_label(status: str) -> str:
         "alert": "Alert regression",
         "fail": "Fail regression",
         "missing": "Unavailable",
+        "not_comparable": "Not comparable (other driver or database)",
     }.get(status, "Unavailable")
 
 
@@ -184,11 +186,20 @@ def _build_comparisons(
         baseline_value = _coerce_float(baseline.get("value")) if baseline is not None else None
         delta = None
         percent_change = None
-        if current_value is not None and baseline_value is not None:
+        # An older artifact can hold the same operation name for another driver or
+        # database, such as the "mixed" rows of runs that still included MySQL.
+        same_subject = (
+            current is None
+            or baseline is None
+            or all(current.get(key) == baseline.get(key) for key in ("driver", "database"))
+        )
+        if current_value is not None and baseline_value is not None and same_subject:
             delta = current_value - baseline_value
             if baseline_value != 0:
                 percent_change = (delta / baseline_value) * 100.0
         status = _status_for_change(percent_change) if current is not None else "missing"
+        if not same_subject:
+            status = "not_comparable"
         comparisons.append(
             OperationComparison(
                 name=name,

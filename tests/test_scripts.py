@@ -328,6 +328,13 @@ class TestGenerateReport:
         op_b = next(item for item in comparisons if item.name == "op_b")
         assert op_b.status == "missing"
 
+    def test_build_comparisons_refuses_rows_of_another_driver_or_database(self) -> None:
+        now = {"name": "insert", "value": 80.0, "driver": "pycubrid", "database": "cubrid"}
+        for old in ({"driver": "mixed"}, {"database": "mixed"}):
+            baseline = {**now, "value": 100.0, **old}
+            row = generate_report._build_comparisons([now], [baseline])[0]
+            assert (row.status, row.delta, row.percent_change) == ("not_comparable", None, None)
+
     def test_build_comparisons_no_baseline(self) -> None:
         current = cast(list[dict[str, Any]], [{"name": "op_a", "value": 100.0}])
 
