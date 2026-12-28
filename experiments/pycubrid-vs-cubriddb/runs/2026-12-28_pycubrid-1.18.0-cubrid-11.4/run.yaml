@@ -44,4 +44,4 @@ measurement:
 artifacts:
   raw_dir: raw/
 
-notes: "Shared cloud virtual machine, not a dedicated benchmark host."
+notes: "INVALID COMPARISON: CUBRIDdb was a Debug build without optimization, see README.md in this folder. Shared cloud virtual machine, not a dedicated benchmark host."

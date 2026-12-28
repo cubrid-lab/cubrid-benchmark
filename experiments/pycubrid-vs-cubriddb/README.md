@@ -36,33 +36,24 @@ repeatable for any pycubrid build with one command.
 
 | Run ID | Date | Label | Comparable Group | Compares To | Key Finding |
 |--------|------|-------|-----------------|-------------|-------------|
-| [2026-12-28_pycubrid-1.18.0-cubrid-11.4](runs/2026-12-28_pycubrid-1.18.0-cubrid-11.4/derived/comparison.md) | 2026-12-28 | pycubrid 1.18.0 vs CUBRIDdb v11.3.0.51, CUBRID 11.4.7 | `fixed-cubrid11.4-official-driver-comparison-1-9c95b3cc06a1` | - | CUBRIDdb is faster with one connection; pycubrid is faster with several threads and with prepared batches |
+| [2026-12-28_pycubrid-1.18.0-cubrid-11.4](runs/2026-12-28_pycubrid-1.18.0-cubrid-11.4/README.md) | 2026-12-28 | pycubrid 1.18.0 vs a **debug build** of CUBRIDdb v11.3.0.51, CUBRID 11.4.7 | `fixed-cubrid11.4-official-driver-comparison-1-9c95b3cc06a1` | - | None. Not valid as a comparison with the release build of CUBRIDdb |
+
+The run 2026-12-28_pycubrid-1.18.0-cubrid-11.4 measured a debug build of the official driver, by
+mistake. Its CUBRIDdb numbers, and the ratios made from them, are not valid as a comparison with the
+release build. [Its folder](runs/2026-12-28_pycubrid-1.18.0-cubrid-11.4/README.md) says how this
+happened.
 
 ## Latest Conclusion
 
-pycubrid 1.18.0 against CUBRIDdb v11.3.0.51 on CUBRID 11.4.7, five trials each, on a shared cloud
-virtual machine. Ratios are pycubrid time divided by CUBRIDdb time.
-
-- **One connection:** pycubrid took 1.23 to 1.41 times as long for connecting, single-row writes
-  and reading 10,000 rows. The run does not separate the drivers for a SELECT by primary key.
-- **Default `executemany()`:** pycubrid took 1.83 to 1.93 times as long.
-- **Opt-in `executemany(prepared=True)`:** pycubrid took 0.49 to 0.59 times as long as
-  `executemany()` of CUBRIDdb.
-- **Threads:** with 8 and 32 threads, each with its own connection, pycubrid answered 3.4 and 3.7
-  times as many queries per second. The throughput of CUBRIDdb did not rise with more threads.
-  Its C extension never releases Python's global interpreter lock (no `Py_BEGIN_ALLOW_THREADS`
-  in `cubrid_ext/` at the measured commit), so one thread that waits for the server blocks the
-  others.
+<!-- CONCLUSIONS: replace the next paragraph after the first run with a release build. -->
+There is no conclusion yet. This page has one only after a run with a release build of CUBRIDdb.
 
 ### Limits
 
-- The host is a shared virtual machine with 4 CPUs, and the server ran on it too. The absolute
-  times are not transferable. The 1-minute load average at the end of a trial was between 1.5 and
-  8.0. That includes the trial itself; the load before a trial was not recorded.
 - The threads case measures Python threads in one process. Separate processes were not measured.
 - Peak memory is not a like-for-like comparison: the pycubrid process also runs the fetch size and
   asyncio cases.
-- Do not compare these numbers with runs of another comparable group, such as
+- Do not compare the numbers of a run with runs of another comparable group, such as
   `pycubrid-release-baseline`.
 
 ## Reproduction
@@ -94,9 +85,5 @@ other run, because nothing shows that two runs had the same machine. Use `--fixe
 for a dedicated benchmark machine. With neither, the run records the host's name.
 
 A new run records its own command, without the password, and the host's name and memory in
-`run.yaml`. The first run, 2026-12-28, was made before that, so its exact command and memory size
-are not known, and the commands above are an example. Its files show what they share: the same
-driver versions and commits, five trials and the prepared batch. They also show what differs: its
-virtualenvs were under `/tmp/cdb`, its host is recorded as `fixed:cloud-sandbox-vm`, and it
-connected to `localhost`. The first measured run of a comparable group is the
-baseline, and later ones are recorded as candidates of it.
+`run.yaml`. The first measured run of a comparable group is the baseline, and later ones are
+recorded as candidates of it.
