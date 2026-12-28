@@ -72,6 +72,9 @@ The two sensitivity runs (broker `SQL_LOG` off, direct container IP) used 3 tria
 
 * **CUBRIDdb build**: `build_cci.sh` in cubrid-python v11.3.0.51 calls `sh build.sh`, which fails on dash (Ubuntu `/bin/sh`) because of `typeset`.
   The CUBRIDdb build needed `bash build.sh`; that one word was changed locally. No other change to CUBRIDdb or its bundled CCI sources.
+  `build.sh` makes a release build by default (`RelWithDebInfo`, with `-O2`). The records of pycubrid-release-baseline point to an
+  unoptimized build of CCI instead, so the CUBRIDdb numbers of the two experiments probably come from different builds
+  (see [its correction](../pycubrid-release-baseline/README.md#correction-2026-12-28-cubriddb-was-probably-built-with-an-unoptimized-cci)).
 * **Server-log step re-run**: step 5 (broker SQL-log slices) was first run with a one-shot log dump, which lost the INSERT slices to log
   rotation. It was re-run with per-run slicing (the version now in `run.sh`) against the same server before the summary was generated.
 * **Restarted run**: the first attempt of the whole run died at the DELETE 10,000-row verification (`SUM()` is NULL on an empty table, a harness bug).
