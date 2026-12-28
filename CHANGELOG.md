@@ -10,7 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Every path that could start, install or contact MySQL (#80): the `mysql:8.0` service in the full
   workflow run and `docker/compose.yml`, the PyMySQL, `mysql2` and `go-sql-driver/mysql`
   dependencies, the MySQL benchmark modules, schema and scenarios, `make historical-python-mysql`,
-  `apply_schema.py --with-mysql` and `seed_canonical.py --db`. Recorded results are unchanged, and
+  `apply_schema.py --with-mysql`, and the `canonical_*` schemas with `seed_canonical.py`, whose tables
+  no benchmark or scenario reads. Recorded results are unchanged, and
   `REPRODUCIBILITY.md` names the last revision that has the code.
 
 ### Changed
