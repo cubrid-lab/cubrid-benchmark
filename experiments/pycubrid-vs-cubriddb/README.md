@@ -89,5 +89,5 @@ A new run records its own command, without the password, and the host's name and
 are not known, and the commands above are an example. Its files show what they share: the same
 driver versions and commits, five trials and the prepared batch. They also show what differs: its
 virtualenvs were under `/tmp/cdb`, its host is recorded as `fixed:cloud-sandbox-vm`, and it
-connected to `localhost`. The first run of a comparable group is the baseline, and later ones are
-recorded as candidates of it.
+connected to `localhost`. The first measured run of a comparable group is the
+baseline, and later ones are recorded as candidates of it.

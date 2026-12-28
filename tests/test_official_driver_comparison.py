@@ -209,6 +209,11 @@ def _without(*keys: str) -> Change:
         (_second_entry_without_samples, "no valid samples for 1 workers"),
         (_without("found", "cubriddb", "metadata_version"), "drivers.json is incomplete"),
         (_without("found", "pycubrid", "commit"), "drivers.json is incomplete"),
+        (_without("found", "cubriddb", "build", "ref"), "drivers.json is incomplete"),
+        (_without("found", "cubriddb", "build", "compiler"), "drivers.json is incomplete"),
+        (_set("drivers.json", "trials", value="3"), "drivers.json is incomplete"),
+        (_set("drivers.json", "found_after", value=None), "interrupted"),
+        (_worker("queries_per_round", value=1), "no valid samples for 1 workers"),
         (
             _set(
                 "cubriddb_t1.json", "metadata", "environment", "loadavg_at_start", value=[10**400]
@@ -235,6 +240,10 @@ def _without(*keys: str) -> Change:
         (
             _set("cubriddb_t1.json", "metadata", "environment", "python", value="CPython 3.13.0"),
             "one Python",
+        ),
+        (
+            _set("drivers.json", "found", "cubriddb", "python", value="CPython 3.13.0"),
+            "cubriddb trial 1: ran on CPython 3.12.3, identified CPython 3.13.0",
         ),
         (_set("cubriddb_t1.json", "metadata", "server", "port", value=1), "one server"),
         (_set("cubriddb_t1.json", "metadata", "seed_rows", value=10), "one seed rows"),
@@ -334,8 +343,9 @@ def _run_args(tmp_path: Path, *extra: str) -> list[str]:
 
 
 def test_missing_driver_leaves_no_run_behind(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    monkeypatch.setattr(odc, "container_image", lambda *a: "cubrid/cubrid:11.4")
     assert odc.main(_run_args(tmp_path)) == 1
     assert "could not run" in capsys.readouterr().err
     assert not (tmp_path / "out").exists()
@@ -350,6 +360,7 @@ def test_missing_official_driver_is_not_a_pycubrid_only_run(
         return FOUND[side]
 
     monkeypatch.setattr(odc, "probe", probe)
+    monkeypatch.setattr(odc, "container_image", lambda *a: "cubrid/cubrid:11.4")
     assert odc.main(_run_args(tmp_path)) == 1
     assert "cubriddb: the driver could not be loaded" in capsys.readouterr().err
     assert not (tmp_path / "out").exists()
@@ -399,7 +410,7 @@ def test_last_trial_that_fails_after_writing_its_file_is_not_measured(
     for name, failing, status in (("good", None, 0), ("bad", ("cubriddb", 3), 1)):
         folder = tmp_path / name
         folder.mkdir()
-        assert odc.main(_run_args(folder)) == status
+        assert odc.main(_run_args(folder, "--trials", "3")) == status
         assert odc.main(["report", str(folder / "out")]) == status
 
 
@@ -485,13 +496,19 @@ def _identity() -> dict[str, object]:
 
 
 def _write_run(
-    monkeypatch: pytest.MonkeyPatch, out: Path, found: dict[str, dict[str, Any]], *extra: str
+    monkeypatch: pytest.MonkeyPatch,
+    out: Path,
+    found: dict[str, dict[str, Any]],
+    *extra: str,
+    status: str = "measured",
 ) -> str:
     seen: list[Any] = []
     monkeypatch.setattr(odc, "cmd_run", lambda args: (seen.append(args), 0)[1])
     odc.main([*_run_args(out.parent), *extra])
     monkeypatch.setattr(odc.run_provenance, "capture_identity", lambda *a: _identity())
-    out.mkdir(parents=True)
+    (out / "derived").mkdir(parents=True)
+    report = json.dumps({"status": status})
+    (out / "derived" / "comparison.json").write_text(report, encoding="utf-8")
     odc._write_run_yaml(seen[0], out, found, "cubrid/cubrid:11.4")
     return (out / "run.yaml").read_text(encoding="utf-8")
 
@@ -516,3 +533,53 @@ def test_run_record_has_the_lifecycle_host_and_command(
     newer["pycubrid"]["version"] = "1.19.0"
     changed = _write_run(monkeypatch, runs / "c", newer)
     assert 'role: candidate\narm: candidate\ncompares_to: "a"\n' in changed
+
+
+def test_only_a_measured_run_becomes_the_baseline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = tmp_path / "runs"
+    _write_run(monkeypatch, runs / "a", copy.deepcopy(FOUND), status="not_measured")
+    retry = _write_run(monkeypatch, runs / "b_초기", copy.deepcopy(FOUND))
+    assert "role: baseline\narm: baseline\ncompares_to: null\n" in retry
+    later = _write_run(monkeypatch, runs / "c", copy.deepcopy(FOUND))
+    assert odc._top_level(later)["compares_to"] == "b_초기"
+
+
+def test_password_goes_only_to_the_named_container(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*args: Any) -> str:
+        raise odc.NotMeasured(["container does not publish CUBRID"])
+
+    monkeypatch.setattr(odc, "container_image", refuse)
+    monkeypatch.setattr(odc, "probe", lambda *a: pytest.fail("a driver connected"))
+    assert odc.main(_run_args(tmp_path)) == 1
+    assert not (tmp_path / "out").exists()
+
+
+def test_image_tag_that_moves_during_the_trials_is_not_measured(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def run(command: list[str], **kw: Any) -> Any:
+        if "--trial" in command:
+            number = int(command[command.index("--trial") + 1])
+            output = Path(command[command.index("--output") + 1])
+            trial = _trial(output.name.split("_")[0], number, False)
+            output.write_text(json.dumps(trial), encoding="utf-8")
+        return SimpleNamespace(returncode=0)
+
+    seen: list[str] = []
+
+    def image(name: str, host: str, port: int) -> str:
+        seen.append(name)
+        if len(seen) > 1:
+            raise odc.NotMeasured(["cannot tell which image the container runs"])
+        return "cubrid/cubrid:11.4"
+
+    monkeypatch.setattr(odc, "probe", lambda python, side, server: copy.deepcopy(FOUND[side]))
+    monkeypatch.setattr(odc, "container_image", image)
+    monkeypatch.setattr(odc, "_write_run_yaml", lambda *a: None)
+    monkeypatch.setattr(odc.subprocess, "run", run)
+    assert odc.main(_run_args(tmp_path, "--trials", "3")) == 1
+    assert _report(tmp_path / "out")["status"] == "not_measured"

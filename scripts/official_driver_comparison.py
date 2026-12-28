@@ -52,6 +52,7 @@ CAS_PORT = "33000/tcp"
 # The addresses that a published port is bound to when it answers on a loopback address.
 BOUND_TO = {"127.0.0.1": ("127.0.0.1", "0.0.0.0", ""), "::1": ("::1", "::", "")}
 WORKERS = (1, 8, 32)
+QUERIES_PER_WORKER = 200
 
 # Cases with the same API call, inputs and commit policy on both sides.
 CASES = {
@@ -228,9 +229,16 @@ def load_plan(run_dir: Path) -> dict[str, Any]:
         for side in SIDES:
             found = plan["found"][side]
             found["module"], found["metadata_version"], driver_commit(side, found)
+        for key in ("ref", "compiler") if plan["found"][CUBRIDDB]["build"] else ():
+            plan["found"][CUBRIDDB]["build"][key]
         plan["prepared_batch"]
-        int(plan["trials"])
-        if plan.get("found_after", plan["found"]) != plan["found"]:
+        if type(plan["trials"]) is not int:
+            raise TypeError("trials is not a whole number")
+        # The first recorded run has no "found_after"; a run writes null until its trials end.
+        after = plan.get("found_after", plan["found"])
+        if after is None:
+            raise NotMeasured(["the run was interrupted before its last check"])
+        if after != plan["found"]:
             raise NotMeasured(["a driver or the server changed while the trials ran"])
     except (KeyError, TypeError, AttributeError, ValueError) as exc:
         raise NotMeasured([f"{path.name} is incomplete: {exc!r}"]) from None
@@ -254,7 +262,11 @@ def _durations(samples: Any) -> bool:
 
 
 def _one_trial_problems(
-    trial: Mapping[str, Any], side: str, required: list[str], expected: Mapping[str, Any]
+    trial: Mapping[str, Any],
+    side: str,
+    required: list[str],
+    expected: Mapping[str, Any],
+    python: str,
 ) -> list[str]:
     problems = []
     meta, name = trial["metadata"], f"{side} trial {trial['metadata']['trial']}"
@@ -274,7 +286,7 @@ def _one_trial_problems(
         entries = [entry for entry in threads if entry["concurrency"] == workers]
         if len(entries) != 1 or not all(
             _durations(entry["round_wall"]["samples_ns"])
-            and _durations([entry["queries_per_round"]])
+            and entry["queries_per_round"] == QUERIES_PER_WORKER * workers
             and _durations([entry["query_latency"]["stats"][k] for k in ("median_ms", "p95_ms")])
             for entry in entries
         ):
@@ -282,6 +294,8 @@ def _one_trial_problems(
     env = meta["environment"]
     if not _durations([meta["ru_maxrss_kb"]]) or not env["os"]:
         problems.append(f"{name}: no memory or operating system recorded")
+    if env["python"] != python:
+        problems.append(f"{name}: ran on {env['python']}, identified {python}")
     env["loadavg_at_start"][0] + 0.0
     return problems
 
@@ -305,7 +319,7 @@ def trial_problems(
         for trial in trials[side]:
             try:
                 numbers.append(trial["metadata"]["trial"])
-                problems += _one_trial_problems(trial, side, required, expected)
+                problems += _one_trial_problems(trial, side, required, expected, found["python"])
                 meta, env = trial["metadata"], trial["metadata"]["environment"]
                 same = {
                     "server": meta["server"],
@@ -473,7 +487,7 @@ def render(report: Mapping[str, Any]) -> str:
         "",
         "## Throughput with one connection per thread",
         "",
-        "SELECT by primary key, 200 queries per thread and round.",
+        f"SELECT by primary key, {QUERIES_PER_WORKER} queries per thread and round.",
         "",
         "| Threads | pycubrid queries/s | CUBRIDdb queries/s | throughput ratio |"
         " trial medians overlap | query p95 ms (both) |",
@@ -570,14 +584,15 @@ def cmd_run(args: argparse.Namespace) -> int:
     }
     pythons = {PYCUBRID: args.pycubrid_python, CUBRIDDB: args.cubriddb_python}
     # Nothing is written until both drivers are known: a refused comparison leaves no run behind.
+    # The container comes first, so that no other server on that port is sent the password.
     try:
+        image = container_image(args.cubrid_container, args.host, args.port)
         found = {side: probe(pythons[side], side, server) for side in SIDES}
         problems = identity_problems(found, args.pycubrid, args.cubriddb_commit)
         if args.trials < MIN_TRIALS:
             problems.append(f"--trials must be at least {MIN_TRIALS}")
         if problems:
             raise NotMeasured(problems)
-        image = container_image(args.cubrid_container, args.host, args.port)
     except NotMeasured as exc:
         for problem in exc.problems:
             sys.stderr.write(f"NOT MEASURED: {problem}\n")
@@ -587,6 +602,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     raw.mkdir(parents=True)
     plan = {
         "found": found,
+        "found_after": None,
         "trials": args.trials,
         "prepared_batch": args.prepared_batch,
         "expected": {PYCUBRID: args.pycubrid, CUBRIDDB: args.cubriddb_commit},
@@ -622,7 +638,9 @@ def cmd_run(args: argparse.Namespace) -> int:
     finally:
         subprocess.run(_harness(pythons[PYCUBRID], PYCUBRID, server, "--drop-tables"), check=False)
     # A trial records the path and version it loaded, not the build, so look at the builds again.
+    # The image's digest is read next, so its tag must still be what the container runs.
     try:
+        container_image(args.cubrid_container, args.host, args.port)
         plan["found_after"] = {side: probe(pythons[side], side, server) for side in SIDES}
     except NotMeasured as exc:
         plan["found_after"] = {"problems": exc.problems}
@@ -654,11 +672,20 @@ def _memory_gb() -> float | None:
 
 
 def _top_level(run_yaml: str) -> dict[str, str]:
-    return {k: v.strip('"') for k, v in re.findall(r"^(\w+): (.+)$", run_yaml, re.MULTILINE)}
+    fields = re.findall(r"^(\w+): (.+)$", run_yaml, re.MULTILINE)
+    return {k: json.loads(v) if v.startswith('"') else v for k, v in fields}
+
+
+def _measured(run_dir: Path) -> bool:
+    try:
+        report = json.loads((run_dir / "derived" / "comparison.json").read_text(encoding="utf-8"))
+        return bool(report["status"] == "measured")
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
 
 
 def lifecycle(out_dir: Path, group: str, software: Mapping[str, str]) -> dict[str, str | None]:
-    """The first run of a comparable group is its baseline; later ones are candidates of it.
+    """The first measured run of a comparable group is its baseline; later ones are candidates.
 
     A later run with the same drivers repeats the baseline condition, so its arm stays baseline.
     """
@@ -667,7 +694,11 @@ def lifecycle(out_dir: Path, group: str, software: Mapping[str, str]) -> dict[st
             continue
         text = path.read_text(encoding="utf-8")
         fields = _top_level(text)
-        if fields.get("comparable_group") == group and fields.get("role") == "baseline":
+        if (
+            fields.get("comparable_group") == group
+            and fields.get("role") == "baseline"
+            and _measured(path.parent)
+        ):
             drivers = {k: v for k, v in software.items() if not k.startswith("benchmark_")}
             repeat = all(f'  {key}: "{value}"\n' in text for key, value in drivers.items())
             arm = "baseline" if repeat else "candidate"
