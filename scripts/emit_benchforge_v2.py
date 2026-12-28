@@ -21,13 +21,14 @@ import benchmark_stats  # noqa: E402
 SCHEMA_PATH = Path(__file__).resolve().parent.parent / "schemas" / "benchforge_v2.json"
 KNOWN_DRIVER_PACKAGES = (
     "pycubrid",
-    "PyMySQL",
     "sqlalchemy",
     "sqlalchemy-cubrid",
     "cubrid",
     "cubrid-dbapi",
-    "mysqlclient",
 )
+
+# Another database's name in a benchmark's own identity (test name, module path or group).
+OTHER_DATABASE = re.compile(r"mysql|mariadb|postgres|psycopg|sqlite|oracle", re.IGNORECASE)
 
 
 def _parse_args() -> argparse.Namespace:
@@ -202,6 +203,26 @@ def _provenance() -> dict[str, object]:
     }
 
 
+def _reject_other_databases(benchmarks: list[object]) -> None:
+    """Refuse to label a file as CUBRID when a benchmark in it names another database."""
+    foreign = sorted(
+        {
+            str(entry.get("fullname") or entry.get("name"))
+            for entry in benchmarks
+            if isinstance(entry, Mapping)
+            and any(
+                OTHER_DATABASE.search(str(entry.get(key) or ""))
+                for key in ("name", "fullname", "group")
+            )
+        }
+    )
+    if foreign:
+        raise ValueError(
+            "--database cubrid was given, but these benchmarks name another database: "
+            + ", ".join(foreign)
+        )
+
+
 def _results(
     payload: Mapping[str, object],
     tier: str,
@@ -212,6 +233,8 @@ def _results(
     benchmarks = payload.get("benchmarks")
     if not isinstance(benchmarks, list):
         raise ValueError("Input JSON does not contain a pytest-benchmark 'benchmarks' array")
+    if database.lower() == "cubrid":
+        _reject_other_databases(benchmarks)
 
     results: list[dict[str, object]] = []
     for entry in benchmarks:

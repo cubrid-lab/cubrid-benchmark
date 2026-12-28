@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Deterministic seed script for canonical benchmark tables (kv, orders, order_items).
 
-Populates both CUBRID and MySQL with identical data using seed=42.
+Populates CUBRID with the same data on every run (seed=42).
 Dataset size S = 10,000 rows per primary table.
 
 Usage:
@@ -32,15 +32,6 @@ CUBRID_DSN = {
     "user": "dba",
     "password": "",
 }
-
-MYSQL_DSN = {
-    "host": "127.0.0.1",
-    "port": 3306,
-    "database": "benchdb",
-    "user": "root",
-    "password": "bench",
-}
-
 
 
 # ---------------------------------------------------------------------------
@@ -101,33 +92,13 @@ def connect_cubrid():
         )
         return conn
     except ImportError:
-        print("WARNING: CUBRIDdb not available, skipping CUBRID seeding")
+        print("ERROR: CUBRIDdb is not installed", file=sys.stderr)
         return None
 
 
-def connect_mysql():
-    """Connect to MySQL using PyMySQL."""
-    try:
-        import pymysql
-
-        conn = pymysql.connect(
-            host=MYSQL_DSN["host"],
-            port=MYSQL_DSN["port"],
-            database=MYSQL_DSN["database"],
-            user=MYSQL_DSN["user"],
-            password=MYSQL_DSN["password"],
-            autocommit=False,
-        )
-        return conn
-    except ImportError:
-        print("WARNING: PyMySQL not available, skipping MySQL seeding")
-        return None
-
-
-def apply_schema(conn, db_type: str):
-    """Apply canonical schema SQL file."""
-    schema_file = f"schema/canonical_{db_type}.sql"
-    with open(schema_file) as f:
+def apply_schema(conn):
+    """Apply schema/canonical_cubrid.sql."""
+    with open("schema/canonical_cubrid.sql") as f:
         sql_content = f.read()
 
     cursor = conn.cursor()
@@ -137,120 +108,76 @@ def apply_schema(conn, db_type: str):
             try:
                 cursor.execute(statement)
             except Exception as e:
-                print(f"  Schema warning ({db_type}): {e}")
+                print(f"  Schema warning: {e}")
     conn.commit()
     cursor.close()
 
 
-def batch_insert(conn, sql: str, rows: list, db_type: str):
-    """Insert rows in batches.
+def batch_insert(conn, sql: str, rows: list):
+    """Insert rows with multi-value INSERT statements of 100 rows each.
 
-    For CUBRID (no executemany), builds multi-value INSERT statements
-    in batches of 100 to avoid SQL length limits while still being fast.
-    For MySQL, uses executemany with batch size 1000.
+    ``INSERT INTO kv (id, k, v, pad) VALUES (?, ?, ?, ?)`` becomes
+    ``INSERT INTO kv (id, k, v, pad) VALUES (...), (...), ...``. The batch stays small
+    to avoid the SQL length limit.
     """
     cursor = conn.cursor()
-    if db_type == "cubrid":
-        # Parse the INSERT template to build multi-value INSERTs
-        # sql looks like: INSERT INTO kv (id, k, v, pad) VALUES (?, ?, ?, ?)
-        # We build: INSERT INTO kv (id, k, v, pad) VALUES (...), (...), ...
-        parts = sql.split("VALUES")
-        insert_prefix = parts[0] + "VALUES "
-        placeholder_count = sql.count("?")
-        cubrid_batch = 100  # smaller batches to avoid SQL length limits
-        for i in range(0, len(rows), cubrid_batch):
-            batch = rows[i : i + cubrid_batch]
-            value_parts = []
-            flat_params = []
-            for row in batch:
-                placeholders = ", ".join(["?"] * placeholder_count)
-                value_parts.append(f"({placeholders})")
-                flat_params.extend(row)
-            multi_sql = insert_prefix + ", ".join(value_parts)
-            cursor.execute(multi_sql, flat_params)
-        conn.commit()
-    else:
-        mysql_batch = 1000
-        for i in range(0, len(rows), mysql_batch):
-            batch = rows[i : i + mysql_batch]
-            cursor.executemany(sql, batch)
-        conn.commit()
+    insert_prefix = sql.split("VALUES")[0] + "VALUES "
+    row_placeholders = "(" + ", ".join(["?"] * sql.count("?")) + ")"
+    batch_size = 100
+    for i in range(0, len(rows), batch_size):
+        batch = rows[i : i + batch_size]
+        params = [value for row in batch for value in row]
+        cursor.execute(insert_prefix + ", ".join([row_placeholders] * len(batch)), params)
+    conn.commit()
     cursor.close()
 
 
-def seed_database(conn, db_type: str, size_config: dict, seed: int):
-    """Seed one database with canonical data."""
+def seed_database(conn, size_config: dict, seed: int):
+    """Seed CUBRID with canonical data."""
     rng = random.Random(seed)
 
     print(f"\n{'='*60}")
-    print(f"Seeding {db_type.upper()} (kv={size_config['kv']}, orders={size_config['orders']})")
+    print(f"Seeding CUBRID (kv={size_config['kv']}, orders={size_config['orders']})")
     print(f"{'='*60}")
 
     # Apply schema
-    print(f"  Applying schema...", end=" ", flush=True)
-    apply_schema(conn, db_type)
+    print("  Applying schema...", end=" ", flush=True)
+    apply_schema(conn)
     print("done")
 
     # Seed kv table
     print(f"  Seeding kv ({size_config['kv']} rows)...", end=" ", flush=True)
     t0 = time.time()
     kv_rows = list(generate_kv_rows(rng, size_config["kv"]))
-    if db_type == "cubrid":
-        batch_insert(
-            conn,
-            "INSERT INTO kv (id, k, v, pad) VALUES (?, ?, ?, ?)",
-            kv_rows,
-            db_type,
-        )
-    else:
-        batch_insert(
-            conn,
-            "INSERT INTO kv (id, k, v, pad) VALUES (%s, %s, %s, %s)",
-            kv_rows,
-            db_type,
-        )
+    batch_insert(
+        conn,
+        "INSERT INTO kv (id, k, v, pad) VALUES (?, ?, ?, ?)",
+        kv_rows,
+    )
     print(f"done ({time.time()-t0:.1f}s)")
 
     # Seed orders table
     print(f"  Seeding orders ({size_config['orders']} rows)...", end=" ", flush=True)
     t0 = time.time()
     order_rows = list(generate_orders(rng, size_config["orders"]))
-    if db_type == "cubrid":
-        batch_insert(
-            conn,
-            "INSERT INTO orders (user_id, total, created_at) VALUES (?, ?, ?)",
-            order_rows,
-            db_type,
-        )
-    else:
-        batch_insert(
-            conn,
-            "INSERT INTO orders (user_id, total, created_at) VALUES (%s, %s, %s)",
-            order_rows,
-            db_type,
-        )
+    batch_insert(
+        conn,
+        "INSERT INTO orders (user_id, total, created_at) VALUES (?, ?, ?)",
+        order_rows,
+    )
     print(f"done ({time.time()-t0:.1f}s)")
 
     # Seed order_items table
-    print(f"  Seeding order_items...", end=" ", flush=True)
+    print("  Seeding order_items...", end=" ", flush=True)
     t0 = time.time()
     item_rows = list(
         generate_order_items(rng, size_config["orders"], size_config["items_per_order_max"])
     )
-    if db_type == "cubrid":
-        batch_insert(
-            conn,
-            "INSERT INTO order_items (order_id, sku, qty, price) VALUES (?, ?, ?, ?)",
-            item_rows,
-            db_type,
-        )
-    else:
-        batch_insert(
-            conn,
-            "INSERT INTO order_items (order_id, sku, qty, price) VALUES (%s, %s, %s, %s)",
-            item_rows,
-            db_type,
-        )
+    batch_insert(
+        conn,
+        "INSERT INTO order_items (order_id, sku, qty, price) VALUES (?, ?, ?, ?)",
+        item_rows,
+    )
     print(f"done ({len(item_rows)} rows, {time.time()-t0:.1f}s)")
 
     # Verify
@@ -267,38 +194,25 @@ def seed_database(conn, db_type: str, size_config: dict, seed: int):
 # ---------------------------------------------------------------------------
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser(description="Seed canonical benchmark tables")
     parser.add_argument("--size", choices=["S", "M"], default="S", help="Dataset size")
     parser.add_argument("--seed", type=int, default=42, help="Random seed")
-    parser.add_argument(
-        "--db",
-        choices=["cubrid", "mysql", "both"],
-        default="both",
-        help="Which database to seed",
-    )
     args = parser.parse_args()
 
     size_config = SIZES[args.size]
 
-    if args.db in ("cubrid", "both"):
-        conn = connect_cubrid()
-        if conn:
-            try:
-                seed_database(conn, "cubrid", size_config, args.seed)
-            finally:
-                conn.close()
-
-    if args.db in ("mysql", "both"):
-        conn = connect_mysql()
-        if conn:
-            try:
-                seed_database(conn, "mysql", size_config, args.seed)
-            finally:
-                conn.close()
+    conn = connect_cubrid()
+    if conn is None:
+        return 1
+    try:
+        seed_database(conn, size_config, args.seed)
+    finally:
+        conn.close()
 
     print("\n✅ Seeding complete!")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -59,10 +59,13 @@ targets. Both pycubrid and PyMySQL are pure-Python drivers.
 | [Baseline (multi-language)](experiments/baseline-multilang/README.md) | 2026-03-16 | CUBRID 11.2, MySQL 8.0; pycubrid 0.5.0, PyMySQL (version not recorded), cubrid-client 1.1.0, cubrid-go 0.2.1; CPython 3.10.12 | `experiments/baseline-multilang/runs/2026-03-16_initial` | pycubrid `fetchall()` bug affected SELECT results; pre-correction Tier 1 workload; DBMS and driver mixed |
 | [pycubrid vs PyMySQL (benchforge)](experiments/benchforge-pycubrid-vs-pymysql/README.md) | 2026-03-27 | CUBRID 11.2, MySQL 8.0; pycubrid 0.5.0, PyMySQL 1.1.2; CPython 3.12.8 | `experiments/benchforge-pycubrid-vs-pymysql/runs/2026-03-27_initial` | DBMS and driver mixed; single shared devbox |
 
-The Go, TypeScript and Rust suites ("Track B") are separate research, run only through the
-manual `lane=full` workflow run, and are not part of the Python routine lanes. The Go
-(`go/`) and TypeScript (`typescript/`) suites still run CUBRID next to MySQL. The Rust suite
-(`rust/`) measures CUBRID only.
+The code that ran MySQL has been removed. See
+[Retired MySQL comparison](REPRODUCIBILITY.md#retired-mysql-comparison) for the revision that has it.
+Retiring the comparison is a project-scope decision, not evidence that MySQL or PyMySQL is slow or
+broken.
+
+The Go, TypeScript and Rust suites ("Track B") are separate CUBRID-only research, run only through
+the manual `lane=full` workflow run, and are not part of the Python routine lanes.
 
 ## Quick Start (CUBRID only)
 
@@ -88,17 +91,9 @@ timed command is one independent trial. The pedantic rounds inside it are not se
 trials, and a regression claim needs at least three independent trials per side
 (`RUNBOOK.md`, "Regression evidence and draft issues").
 
-The maintained Python track needs neither MySQL nor PyMySQL.
-`make historical-python-mysql` only runs the archived PyMySQL and SQLAlchemy+MySQL pytest modules
-at the current revision. It needs a MySQL 8.0 server and a prior
-`pip install -r python/requirements-historical-mysql.txt`. It is opt-in, is not part of
-`make all` or CI, and is not a protocol-accurate reproduction of the historical experiments.
-Retiring the active comparison is a project-scope decision, not evidence that MySQL or PyMySQL is
-slow or broken.
-
-The legacy cross-language stack (`docker/compose.yml`: CUBRID 11.2 + MySQL 8.0) starts with
-`make up` and is used by the Go/TypeScript suites and `make all` (which runs the Python,
-TypeScript and Go targets, not Rust).
+The cross-language stack (`docker/compose.yml`: CUBRID 11.2) starts with `make up` and is used by
+the Go/TypeScript/Rust suites and `make all` (which runs the Python, TypeScript and Go targets, not
+Rust).
 
 ## Measured Python Versions
 
@@ -136,8 +131,7 @@ or `python/lanes.json` for cells, then run `gh workflow run bench.yml -f lane=re
 | Maintained (Python) | [pycubrid](https://github.com/cubrid-lab/pycubrid) | driver under test (pinned in `python/constraints-current.txt`) |
 | Maintained (Python) | [sqlalchemy-cubrid](https://github.com/cubrid-lab/sqlalchemy-cubrid) | SQLAlchemy dialect under test (Core/ORM) |
 | Maintained (Python) | [CUBRIDdb](https://github.com/CUBRID/cubrid-python) | C-extension same-server reference driver (experiments only; no requirement to beat it) |
-| Historical (Python) | PyMySQL | archived cross-database comparison only |
-| Research (Track B) | [cubrid-client](https://github.com/cubrid-lab/cubrid-client), [cubrid-go](https://github.com/cubrid-lab/cubrid-go), [cubrid-rs](https://github.com/cubrid-lab/cubrid-rs) | separate Go/TypeScript/Rust suites, next to mysql2 and go-sql-driver/mysql |
+| Research (Track B) | [cubrid-client](https://github.com/cubrid-lab/cubrid-client), [cubrid-go](https://github.com/cubrid-lab/cubrid-go), [cubrid-rs](https://github.com/cubrid-lab/cubrid-rs) | separate Go/TypeScript/Rust suites |
 
 ## Tier Model
 

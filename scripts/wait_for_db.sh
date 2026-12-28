@@ -4,8 +4,6 @@ set -euo pipefail
 
 CUBRID_HOST="${CUBRID_HOST:-localhost}"
 CUBRID_PORT="${CUBRID_PORT:-33000}"
-MYSQL_HOST="${MYSQL_HOST:-localhost}"
-MYSQL_PORT="${MYSQL_PORT:-3306}"
 TIMEOUT_SECONDS=120
 SLEEP_SECONDS=2
 
@@ -27,29 +25,18 @@ PY
 }
 
 start_time="$(date +%s)"
-echo "Waiting for CUBRID at ${CUBRID_HOST}:${CUBRID_PORT} and MySQL at ${MYSQL_HOST}:${MYSQL_PORT}"
+echo "Waiting for CUBRID at ${CUBRID_HOST}:${CUBRID_PORT}"
 
 while true; do
-  cubrid_ok=0
-  mysql_ok=0
-
   if check_port "${CUBRID_HOST}" "${CUBRID_PORT}"; then
-    cubrid_ok=1
-  fi
-
-  if check_port "${MYSQL_HOST}" "${MYSQL_PORT}"; then
-    mysql_ok=1
-  fi
-
-  if [ "${cubrid_ok}" -eq 1 ] && [ "${mysql_ok}" -eq 1 ]; then
-    echo "Both databases are reachable."
+    echo "CUBRID is reachable."
     exit 0
   fi
 
   now="$(date +%s)"
   elapsed=$((now - start_time))
   if [ "${elapsed}" -ge "${TIMEOUT_SECONDS}" ]; then
-    echo "Timed out after ${TIMEOUT_SECONDS}s waiting for database readiness."
+    echo "Timed out after ${TIMEOUT_SECONDS}s waiting for CUBRID."
     exit 1
   fi
 

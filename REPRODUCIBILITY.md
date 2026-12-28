@@ -23,24 +23,40 @@ It does not authorize cross-machine or cross-version comparisons without a new b
 
 The pinned lanes in `.github/workflows/bench.yml` use one CUBRID service container per cell:
 `cubrid/cubrid:11.4` for the representative lane, and 10.2 and 11.4 for the release lane
-(`python/lanes.json`), with the exact Python packages in `python/constraints-current.txt`. They
-need no MySQL. Each run records its own measured identity, including the image digest and server
+(`python/lanes.json`), with the exact Python packages in `python/constraints-current.txt`.
+Each run records its own measured identity, including the image digest and server
 build ("Measured comparison identity" below). An experiment may use another fixed CUBRID image
 if it records it the same way.
 
-### Historical baseline environment (legacy compose stack)
+### Compose stack for the Track B suites
 
-The 2026-03/04 experiments and the Track B research suites use the original Docker stack
-described below. Reports that compare against those historical runs must use it unchanged, and
-those comparisons stay historical:
+The Go, TypeScript and Rust research suites and `make all` use this stack:
 
 - CUBRID: `cubrid/cubrid:11.2`
-- MySQL: `mysql:8.0`
 - Compose file: `docker/compose.yml`
 - CUBRID port: `33000`
-- MySQL port: `3306`
 - Shared database name: `benchdb`
 - CUBRID container `shm_size`: `256m`
+
+### Retired MySQL comparison
+
+Until December 2026 this repository could also run MySQL 8.0 next to CUBRID. Every maintained
+command, workflow job, driver dependency and scenario is now CUBRID-only, and
+`tests/test_cubrid_only_lanes.py` rejects a new one that is not. The recorded results are unchanged
+in `experiments/baseline-multilang` and `experiments/benchforge-pycubrid-vs-pymysql`. They stay
+historical and are not a statement about current versions.
+
+The last revision with the runnable MySQL modules, schema, Compose service and scenarios is
+[`e38a6cb`](https://github.com/cubrid-lab/cubrid-benchmark/tree/e38a6cb327f5f15a8bc309b7ecdff4e8ac546146). To read or run
+them, check that revision out in a separate directory:
+
+```bash
+git worktree add ../cubrid-benchmark-mysql-archive e38a6cb327f5f15a8bc309b7ecdff4e8ac546146
+```
+
+Its `Makefile` target `historical-python-mysql` and its `README.md` explain the setup. This is the
+code as it was, not an exact reproduction of the 2026-03 runs: those experiments record their own
+commands, versions and revisions.
 
 ### Host controls
 

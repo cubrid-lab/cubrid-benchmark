@@ -27,7 +27,7 @@ flowchart TD
 **Purpose**: Verify database connectivity and basic operation before running expensive benchmarks.
 
 **What it tests**:
-- Connectivity to CUBRID (port 33000); the Track B suites also check MySQL (port 3306)
+- Connectivity to CUBRID (port 33000)
 - Basic `INSERT` / `SELECT` / `UPDATE` / `DELETE` operations
 - Schema compatibility
 
@@ -64,13 +64,12 @@ the representative lane, 10.2 and 11.4 for the release lane (`python/lanes.json`
 `benchdb` and user `dba` (no password). The image digest and server build are recorded in each
 run's `comparison_identity`.
 
-The Track B suites and the historical experiments use `docker/compose.yml` (`cubrid/cubrid:11.2`
-on 33000, `mysql:8.0` on 3306 with `root` / `bench`).
+The Track B suites use `docker/compose.yml` (`cubrid/cubrid:11.2` on 33000).
 
 ### Schema
 
 `scripts/apply_schema.py` (`make seed`) applies `schema/cubrid_init.sql` and `schema/seed.sql` to
-CUBRID. `--with-mysql` also seeds MySQL for the Track B suites and the archived modules.
+CUBRID.
 
 ## Metrics
 
@@ -204,11 +203,11 @@ then missing, not UTF-8 or not valid JSON exits 2.
 
 ## Language-Specific Drivers
 
-| Language | CUBRID Driver | MySQL Driver | Benchmark Framework |
-|----------|--------------|--------------|---------------------|
-| Python | pycubrid + sqlalchemy-cubrid | — (PyMySQL + SQLAlchemy: historical only, `make historical-python-mysql`) | pytest-benchmark |
-| TypeScript | cubrid-client | mysql2 | Custom timer |
-| Go | cubrid-go | go-sql-driver/mysql | `testing.B` |
+| Language | CUBRID Driver | Benchmark Framework |
+|----------|--------------|---------------------|
+| Python | pycubrid + sqlalchemy-cubrid | pytest-benchmark |
+| TypeScript | cubrid-client | Custom timer |
+| Go | cubrid-go | `testing.B` |
 
 ## Historical Cross-Database Observations (2026-03, not targets)
 
@@ -279,7 +278,7 @@ make tier1-python-extended
 python3 scripts/normalize_results.py results/python_tier1.json
 docker rm -f cubrid-bench-114
 
-# Track B research (legacy CUBRID 11.2 + MySQL 8.0 stack)
+# Track B research (CUBRID 11.2 Compose stack)
 make up
 make tier0-ts tier1-ts tier1-ts-extended tier0-go tier1-go tier1-go-extended
 make clean

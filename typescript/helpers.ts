@@ -2,14 +2,11 @@ import { mkdir, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { createClient, type CubridClient } from "cubrid-client"
-import mysql from "mysql2/promise"
 
 type QueryParam = string | number | boolean | bigint | Date | Buffer | null
 type QueryResultRow = Record<string, unknown>
 
 export type CubridConnection = CubridClient
-
-export type MysqlConnection = mysql.Connection
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -25,16 +22,6 @@ export async function getCubridConnection(): Promise<CubridConnection> {
     database: process.env.CUBRID_DB ?? "benchdb",
     user: "dba",
     password: ""
-  })
-}
-
-export async function getMysqlConnection(): Promise<MysqlConnection> {
-  return mysql.createConnection({
-    host: process.env.MYSQL_HOST ?? "localhost",
-    port: envInt("MYSQL_PORT", "3306"),
-    database: process.env.MYSQL_DB ?? "benchdb",
-    user: process.env.MYSQL_USER ?? "root",
-    password: process.env.MYSQL_PASSWORD ?? "bench"
   })
 }
 

@@ -1,6 +1,6 @@
-name: cubrid-vs-mysql-mixed-crud-python
+name: cubrid-mixed-crud-python
 description: >
-  Mixed CRUD benchmark — CUBRID (pycubrid) vs MySQL (PyMySQL).
+  Mixed CRUD benchmark — CUBRID with pycubrid.
   Steps: INSERT, SELECT by PK, UPDATE by PK. Executed round-robin.
 
 setup:
@@ -47,9 +47,3 @@ targets:
     language: python
     driver: pycubrid
     dsn: "cubrid://dba:@localhost:33000/benchdb"
-
-  - name: pymysql
-    stack_id: python+pymysql
-    language: python
-    driver: pymysql
-    dsn: "mysql://root:bench@localhost:3306/benchdb"

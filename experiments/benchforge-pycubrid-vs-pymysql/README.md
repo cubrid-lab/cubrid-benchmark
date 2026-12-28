@@ -4,6 +4,10 @@
 > current optimization focus (pycubrid vs CUBRIDdb, same-database driver comparison),
 > see [DRIVER_COMPARISON.md](../driver-comparison/README.md) and [README.md](../../README.md).
 
+> **Archived code.** The MySQL modules, schema, scenarios and Compose service used here were removed
+> from `main`. They are in revision [`e38a6cb`](https://github.com/cubrid-lab/cubrid-benchmark/tree/e38a6cb327f5f15a8bc309b7ecdff4e8ac546146);
+> see [Retired MySQL comparison](../../REPRODUCIBILITY.md#retired-mysql-comparison). The results below are unchanged.
+
 **Generated**: 2026-03-27  
 **Platform**: BenchForge v0.1.0 (research-grade, HDR histogram-based measurement)  
 **Methodology**: 5 iterations × 30s duration × 3s warmup, concurrency=1, seed=42

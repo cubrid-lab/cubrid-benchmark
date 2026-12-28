@@ -4,7 +4,7 @@
 // the first CLI argument, runs the benchmark, and writes a WorkerOutput JSON
 // to stdout.
 //
-// Supports both CUBRID and MySQL via database/sql, determined by DSN prefix.
+// Supports CUBRID through database/sql. Any other DSN scheme is refused.
 //
 // Usage:
 //
@@ -17,7 +17,6 @@ import (
 	"fmt"
 	"math"
 	"math/rand"
-	"net/url"
 	"os"
 	"regexp"
 	"runtime"
@@ -29,7 +28,6 @@ import (
 	"time"
 
 	_ "github.com/cubrid-lab/cubrid-go"
-	_ "github.com/go-sql-driver/mysql"
 )
 
 // ---------------------------------------------------------------------------
@@ -100,22 +98,6 @@ type WorkerOutput struct {
 func parseDriver(dsn string) (driverName string, driverDSN string, err error) {
 	if strings.HasPrefix(dsn, "cubrid://") {
 		return "cubrid", dsn, nil
-	}
-	if strings.HasPrefix(dsn, "mysql://") {
-		u, err := url.Parse(dsn)
-		if err != nil {
-			return "", "", fmt.Errorf("parse mysql DSN: %w", err)
-		}
-		user := u.User.Username()
-		pass, _ := u.User.Password()
-		host := u.Hostname()
-		port := u.Port()
-		if port == "" {
-			port = "3306"
-		}
-		dbName := strings.TrimPrefix(u.Path, "/")
-		mysqlDSN := fmt.Sprintf("%s:%s@tcp(%s:%s)/%s", user, pass, host, port, dbName)
-		return "mysql", mysqlDSN, nil
 	}
 	return "", "", fmt.Errorf("unsupported DSN scheme: %s", dsn)
 }

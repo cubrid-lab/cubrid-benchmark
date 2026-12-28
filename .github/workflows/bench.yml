@@ -11,9 +11,15 @@ on:
   pull_request:
     paths:
       - ".github/workflows/**"
+      - "docker/**"
+      - "go/**"
       - "python/**"
+      - "rust/**"
+      - "scenarios/**"
+      - "schema/**"
       - "scripts/**"
       - "tests/**"
+      - "typescript/**"
       - "experiments/tier1-python-workload/*.py"
       - "requirements-dev.txt"
       - "Makefile"
@@ -21,9 +27,15 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/**"
+      - "docker/**"
+      - "go/**"
       - "python/**"
+      - "rust/**"
+      - "scenarios/**"
+      - "schema/**"
       - "scripts/**"
       - "tests/**"
+      - "typescript/**"
       - "experiments/tier1-python-workload/*.py"
       - "requirements-dev.txt"
       - "Makefile"
@@ -326,18 +338,6 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 12
-      mysql:
-        image: mysql:8.0
-        env:
-          MYSQL_ROOT_PASSWORD: bench
-          MYSQL_DATABASE: benchdb
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd "mysqladmin ping -h127.0.0.1 -uroot -pbench --silent"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 12
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -381,7 +381,7 @@ jobs:
         continue-on-error: true
         run: cd typescript && npm ci
 
-      - name: Wait for databases
+      - name: Wait for CUBRID
         run: ./scripts/wait_for_db.sh
 
       - name: Apply schema and seed data
@@ -461,7 +461,7 @@ jobs:
           python3 scripts/normalize_results.py results/python_tier1.json > results/normalized_python_tier1.json
           python3 scripts/emit_benchforge_v2.py --input results/python_tier1.json \
             --output results/benchforge_v2/python_tier1.json --suite-name python-tier1 \
-            --tier tier1 --language python --driver mixed --database mixed
+            --tier tier1 --language python --driver pycubrid --database cubrid
 
       # Optional: converting an optional track only after it succeeded, never failing the job.
       - name: Emit optional Python Tier 1 Extended benchforge v2 result
@@ -472,7 +472,7 @@ jobs:
           python3 scripts/emit_benchforge_v2.py --input results/python_tier1_extended.json
           --output results/benchforge_v2/python_tier1_extended.json
           --suite-name python-tier1-extended --tier tier1-extended
-          --language python --driver mixed --database mixed
+          --language python --driver pycubrid --database cubrid
 
       - name: Emit optional Python Tier 2 benchforge v2 result
         id: emit_python_tier2
@@ -482,7 +482,7 @@ jobs:
           python3 scripts/emit_benchforge_v2.py --input results/tier2_python.json
           --output results/benchforge_v2/python_tier2.json
           --suite-name python-tier2 --tier tier2
-          --language python --driver mixed --database mixed
+          --language python --driver sqlalchemy-cubrid --database cubrid
 
       - name: Find previous benchforge v2 artifact
         id: previous_benchforge

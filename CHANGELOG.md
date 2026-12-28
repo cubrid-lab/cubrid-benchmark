@@ -6,7 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Removed
+- Every path that could start, install or contact MySQL (#80): the `mysql:8.0` service in the full
+  workflow run and `docker/compose.yml`, the PyMySQL, `mysql2` and `go-sql-driver/mysql`
+  dependencies, the MySQL benchmark modules, schema and scenarios, `make historical-python-mysql`,
+  `apply_schema.py --with-mysql` and `seed_canonical.py --db`. Recorded results are unchanged, and
+  `REPRODUCIBILITY.md` names the last revision that has the code.
+
 ### Changed
+- Results from the full workflow run now name `pycubrid` or `sqlalchemy-cubrid` and `cubrid` instead
+  of `mixed`. `emit_benchforge_v2.py` refuses `--database cubrid` when a benchmark in the file names
+  another database.
+- `make tier0-go` runs its smoke test. The old filter, `TestTier0`, matched no test, so the target
+  passed without connecting.
+- `tests/test_cubrid_only_lanes.py` scans everything a lane can run and fails on another database's
+  driver, image, URL or settings. The pull request checks now also run for changes to `docker/`,
+  `go/`, `rust/`, `scenarios/`, `schema/` and `typescript/`.
 - Use the current organization name everywhere: "CUBRID Lab" in prose and the license, and
   `cubrid-lab` in URLs (repository links, the Rust `cubrid-rs` git dependency at the same pinned
   rev, and the `benchforge_v2.json` schema `$id`). The Go benchmark module path is now

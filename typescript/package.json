@@ -3,14 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "tier0": "vitest run --config vitest.config.ts bench_tier0*.test.ts",
-    "tier1": "vitest run --config vitest.config.ts bench_tier1_cubrid.test.ts bench_tier1_mysql.test.ts",
-    "tier1:extended": "vitest run --config vitest.config.ts bench_tier1_extended*.test.ts",
+    "tier0": "vitest run --config vitest.config.ts bench_tier0_cubrid.test.ts",
+    "tier1": "vitest run --config vitest.config.ts bench_tier1_cubrid.test.ts",
+    "tier1:extended": "vitest run --config vitest.config.ts bench_tier1_extended_cubrid.test.ts",
     "bench": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
-    "cubrid-client": "^1.1.0",
-    "mysql2": "^3.15.2"
+    "cubrid-client": "^1.1.0"
   },
   "devDependencies": {
     "@types/node": "^24.5.2",
