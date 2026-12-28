@@ -42,6 +42,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
     organization.
   - `tests/test_docs.py` checks links, documented `make` targets, organization URLs and the
     historical framing.
+- `experiments/pycubrid-release-baseline/README.md` has a correction: its records point to a CUBRIDdb
+  built with an unoptimized `Debug` CCI, so its CUBRIDdb numbers and the pycubrid / CUBRIDdb ratios
+  are not a comparison with a release build. The run folder is unchanged.
 
 ### Changed
 - The maintained Python workloads have explicit scenario contracts (`SCENARIOS` in each module,
@@ -221,6 +224,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   required measurement is missing. Optional full-suite tracks are reported instead of stopping
   the run. `inject_failure` checks this behaviour on demand. The scheduler state
   (`disabled_inactivity` since 2026-06-22) is recorded in `RUNBOOK.md`.
+- `scripts/generate_sweep_charts.py` draws into the folder of the run it reads. It always wrote into
+  the 2026-03-27 run, so charting another run replaced that run's committed figure. The title now
+  gives the version and iteration count of the run instead of those of the 2026-03-27 run.
+- `scripts/aggregate_native_ping_hotpath.py` regenerates the committed 2026-04-22 report exactly.
+
+### Removed
+- `scripts/generate_run_yaml.py` (#74). It wrote a `run.yaml` without a `comparison_identity`, so the
+  comparison tools could not use the run. Record a run with `scripts/run_provenance.py capture`.
 
 ### Added
 - On-demand comparison of pycubrid with the official CUBRIDdb driver.
