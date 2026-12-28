@@ -41,6 +41,7 @@ it measured (`REPRODUCIBILITY.md`).
 | pycubrid executemany overhead | active | executemany() INSERT/UPDATE/DELETE/MERGE vs CUBRIDdb on CUBRID 11.4 | 2026-10-11 | [Report](experiments/pycubrid-executemany-overhead/README.md) |
 | pycubrid prepared batch paths | completed | EXECUTE_BATCH vs prepared loop vs EXECUTE_ARRAY on CUBRID 10.2–11.4 | 2026-10-11 | [Report](experiments/pycubrid-prepared-batch/README.md) |
 | Python Tier 1 workload correction | active | Tier 1 with explicit keys and verified rows; new baseline | 2026-10-14 | [Report](experiments/tier1-python-workload/README.md) |
+| pycubrid vs CUBRIDdb, on demand | active | One pinned pycubrid build vs one pinned CUBRIDdb build with one command (CUBRID 11.4) | 2026-12-28 (not valid, debug build) | [Report](experiments/pycubrid-vs-cubriddb/README.md) |
 | Pinned-release comparison demo | completed | Candidate-to-baseline mechanics of the pinned lanes (not a performance result) | 2026-10-14 | [Report](experiments/pycubrid-pinned-lane-demo/README.md) |
 
 Results recorded before the Tier 1 workload correction (2026-10-14) timed a different workload.

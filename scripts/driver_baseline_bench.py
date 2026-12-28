@@ -210,6 +210,18 @@ def reset_tables(conn: Any) -> None:
     cur.close()
 
 
+def drop_tables(drv: Driver) -> None:
+    conn = drv.connect()
+    try:
+        cur = conn.cursor()
+        for t in (TABLE, BATCH_TABLE):
+            cur.execute(f"DROP TABLE IF EXISTS {t}")
+        conn.commit()
+        cur.close()
+    finally:
+        conn.close()
+
+
 def verify_full_table(conn: Any) -> None:
     cur = conn.cursor()
     cur.execute(f"SELECT id, name, email, age FROM {TABLE} ORDER BY id")
@@ -354,7 +366,11 @@ def _batch_rows(size: int) -> list[tuple[int, str, str, int]]:
     return [expected_row(i) for i in range(1, size + 1)]
 
 
-def bench_executemany(conn: Any, size: int, iters: int, warmup: int) -> dict[str, Any]:
+def bench_executemany(conn: Any, size: int, iters: int, warmup: int,
+                      prepared: bool = False) -> dict[str, Any]:
+    """``prepared`` uses pycubrid's opt-in ``executemany(..., prepared=True)`` path."""
+    kw = {"prepared": True} if prepared else {}
+    tag = "_prepared" if prepared else ""
     cur = conn.cursor()
     rows = _batch_rows(size)
     sql = INSERT_SQL.format(t=BATCH_TABLE)
@@ -362,19 +378,19 @@ def bench_executemany(conn: Any, size: int, iters: int, warmup: int) -> dict[str
     exp_sum = sum(r[0] for r in rows)
     for i in range(warmup + iters):
         t0 = time.perf_counter_ns()
-        cur.executemany(sql, rows)
+        cur.executemany(sql, rows, **kw)
         conn.commit()
         t1 = time.perf_counter_ns()
         cur.execute(f"SELECT COUNT(*), SUM(id), SUM(age) FROM {BATCH_TABLE}")
         cnt, s, a = tuple(cur.fetchone())
         check(cnt == size and int(s) == exp_sum and int(a) == sum(r[3] for r in rows),
-              f"executemany {size} verify {cnt}")
+              f"executemany{tag} {size} verify {cnt}")
         cur.execute(f"DELETE FROM {BATCH_TABLE}")
         conn.commit()
         if i >= warmup:
             out.append(t1 - t0)
     cur.close()
-    return {f"executemany_{size}": summarize(out, size, "rows") | {
+    return {f"executemany_{size}{tag}": summarize(out, size, "rows") | {
         "verified_rows_per_iter": size}}
 
 
@@ -669,13 +685,26 @@ def main() -> None:
     ap.add_argument("--quick", action="store_true", help="tiny iteration counts (smoke test)")
     ap.add_argument("--cases", choices=["all", "connect"], default="all",
                     help="'connect' runs only the connect/close cases (re-measurement)")
-    ap.add_argument("--output", required=True)
+    ap.add_argument("--prepared-batch", action="store_true",
+                    help="also measure executemany(..., prepared=True) as separate "
+                         "executemany_<n>_prepared cases (pycubrid only)")
+    ap.add_argument("--drop-tables", action="store_true",
+                    help="only drop the benchmark tables, for example after a failed run")
+    ap.add_argument("--output", default="")
     args = ap.parse_args()
+    if args.prepared_batch and args.driver != "pycubrid":
+        ap.error("--prepared-batch needs --driver pycubrid")
+    if not args.output and not args.drop_tables:
+        ap.error("--output is required")
 
     q = args.quick
     it = (lambda full, quick: quick if q else full)  # noqa: E731
     drv: Driver = (PycubridDriver if args.driver == "pycubrid" else CubridDbDriver)(
         args.host, args.port, args.db, args.user, args.password)
+
+    if args.drop_tables:
+        drop_tables(drv)
+        return
 
     t_start = time.time()
     res: dict[str, Any] = {}
@@ -702,6 +731,8 @@ def main() -> None:
             for size, n in ((100, 50), (1000, 20), (10000, 10)):
                 log(f"executemany {size}")
                 res.update(bench_executemany(conn, size, it(n, 2), it(3, 1)))
+                if args.prepared_batch:
+                    res.update(bench_executemany(conn, size, it(n, 2), it(3, 1), prepared=True))
             for mode in ("fetchone", "fetchmany", "fetchall"):
                 log(f"{mode}")
                 res.update(bench_fetch(conn, mode, it(30, 2), it(3, 1)))
@@ -751,6 +782,7 @@ def main() -> None:
                                 "client-side setter); explicit commit per write op "
                                 "(single-row DML timed as execute+commit)",
             "cases": args.cases,
+            "prepared_batch": args.prepared_batch,
             "seed_rows": SEED_ROWS,
             "timer": "time.perf_counter_ns()",
             "quick": q,

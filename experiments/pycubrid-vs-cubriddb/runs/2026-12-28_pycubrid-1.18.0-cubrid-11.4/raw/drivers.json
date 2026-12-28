@@ -1,0 +1,34 @@
+{
+ "found": {
+  "pycubrid": {
+   "python": "CPython 3.12.3",
+   "module": "/tmp/cdb/v-pyc/lib/python3.12/site-packages/pycubrid/__init__.py",
+   "version": "1.18.0",
+   "metadata_version": "1.18.0",
+   "commit": null,
+   "direct_url": false,
+   "server_build": "11.4.7.1995"
+  },
+  "cubriddb": {
+   "python": "CPython 3.12.3",
+   "module": "/tmp/cdb/official/venv/lib/python3.12/site-packages/CUBRIDdb/__init__.py",
+   "metadata_version": "11.3.0.1",
+   "extension_sha256": "3e393605614172561c7a8e2a02036a96c9b4f5b3da6d5072c6430209dabbe7aa",
+   "build": {
+    "repository": "https://github.com/CUBRID/cubrid-python.git",
+    "ref": "v11.3.0.51",
+    "commit": "c63ab9c51353e5c80e02dd2c1a19d4640acb29f5",
+    "cci_commit": "7d1eb8f40f04089b8218d08e36e2c24a2de11b24",
+    "compiler": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+    "extension_sha256": "3e393605614172561c7a8e2a02036a96c9b4f5b3da6d5072c6430209dabbe7aa"
+   },
+   "server_build": "11.4.7.1995"
+  }
+ },
+ "trials": 5,
+ "prepared_batch": true,
+ "expected": {
+  "pycubrid": "1.18.0",
+  "cubriddb": "c63ab9c51353e5c80e02dd2c1a19d4640acb29f5"
+ }
+}

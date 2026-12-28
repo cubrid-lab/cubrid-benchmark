@@ -234,6 +234,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   comparison tools could not use the run. Record a run with `scripts/run_provenance.py capture`.
 
 ### Added
+- On-demand comparison of pycubrid with the official CUBRIDdb driver.
+  `scripts/build_cubriddb.sh` builds CUBRIDdb from a pinned commit, and
+  `scripts/official_driver_comparison.py` checks the identity of both drivers, measures them in
+  alternating order and writes an immutable run folder. A missing or wrong driver, trial or case
+  ends as `not measured` with exit status 1, and so does a CUBRIDdb that is not an optimized release
+  build. The run of 2026-12-28 in `experiments/pycubrid-vs-cubriddb/` measured a debug build of
+  CUBRIDdb by mistake and is marked as not valid (#58).
 - `requirements-dev.txt` for the offline tests (PyYAML, jsonschema format checks),
   `scripts/wait_for_cubrid.py` and `tests/test_workflow_policy.py`.
 - The nightly comparison no longer copies the historical baseline's `comparable_group` into its

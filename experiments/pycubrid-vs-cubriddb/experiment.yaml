@@ -1,0 +1,19 @@
+id: pycubrid-vs-cubriddb
+title: "pycubrid vs CUBRIDdb, on demand"
+status: active
+question: "On one CUBRID server, how does one pinned pycubrid build compare with one pinned build of the official CUBRIDdb driver in equivalent workloads?"
+system_under_test: "pycubrid (release or commit) vs CUBRIDdb (cubrid-python, built from a pinned commit)"
+workload:
+  name: "official-driver-comparison"
+  schema: "bench797_rows / bench797_batch (id INT PK, name VARCHAR(100), email VARCHAR(200), age INT)"
+  dataset: "10,000 deterministic rows: (i, 'user_i', 'user_i@example.com', 20 + i % 50)"
+protocol:
+  warmup: "discarded warm-up iterations per case, as in scripts/driver_baseline_bench.py"
+  measurement: "time.perf_counter_ns(); one process per trial; the order of the drivers alternates"
+  iterations: 5
+  metrics: [median_ms, p95_ms, iqr_ms, trial_median_range, throughput, ru_maxrss_kb]
+  verification: "every measured iteration checks row counts and values; a failure ends the run as not measured"
+  transaction_mode: "autocommit=False on every connection, explicit commit per write"
+repro:
+  setup: "scripts/build_cubriddb.sh v11.3.0.51 <new-dir>; docker run -d --name cubrid-bench-114 -e CUBRID_DB=testdb -p 33000:33000 cubrid/cubrid:11.4"
+  run: "python scripts/official_driver_comparison.py run ... (see README.md)"

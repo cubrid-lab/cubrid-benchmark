@@ -191,7 +191,7 @@ def capture_identity(args: argparse.Namespace, env: Mapping[str, str]) -> dict[s
 def _yaml_value(value: object) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
-    if isinstance(value, int):
+    if isinstance(value, (int, float)):
         return str(value)
     if value is None:
         return "null"
@@ -209,6 +209,8 @@ def render_run_yaml(
     notes: str,
     measurement: Mapping[str, object] | None = None,
     arm: str | None = None,
+    compares_to: str | None = None,
+    host: Mapping[str, object] | None = None,
 ) -> str:
     lines = [
         f"run_id: {_yaml_value(run_id)}",
@@ -218,13 +220,16 @@ def render_run_yaml(
         # The condition measured: a repeat of the baseline condition is role candidate, arm
         # baseline.
         f"arm: {arm or role}",
-        "compares_to: null",
+        f"compares_to: {_yaml_value(compares_to) if compares_to else 'null'}",
         f"comparable_group: {_yaml_value(derive_comparable_group(identity))}",
         "",
         "# Measured on this run's host; never copied from a baseline.",
         "comparison_identity:",
     ]
     lines.extend(f"  {key}: {_yaml_value(identity[key])}" for key in IDENTITY_KEYS)
+    if host:
+        lines.extend(["", "# More about the host; not part of the identity.", "host:"])
+        lines.extend(f"  {key}: {_yaml_value(value)}" for key, value in host.items())
     lines.append("")
     lines.append("# Expected to differ between candidate and baseline; not part of the identity.")
     lines.append("software_under_test:")
