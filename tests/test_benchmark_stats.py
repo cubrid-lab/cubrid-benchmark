@@ -251,3 +251,39 @@ class TestOutputs:
         assert completed.returncode == 2
         assert "ops must be a finite positive number" in completed.stderr
         assert completed.stdout == ""
+
+
+class TestInvalidTopLevelInput:
+    @pytest.mark.parametrize("raw", ["[]", "null", '"text"', "42", "{broken"])
+    def test_invalid_input_via_stdin_exits_2_without_traceback(self, raw: str) -> None:
+        completed = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "normalize_results.py")],
+            input=raw,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        assert completed.returncode == 2
+        assert completed.stdout == ""
+        assert completed.stderr.startswith("ERROR: stdin ")
+        assert "Traceback" not in completed.stderr
+
+    @pytest.mark.parametrize("raw", ["[]", "null", "{broken"])
+    def test_invalid_input_via_file_exits_2_without_traceback(
+        self, tmp_path: Path, raw: str
+    ) -> None:
+        path = tmp_path / "raw.json"
+        path.write_text(raw, encoding="utf-8")
+
+        completed = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "normalize_results.py"), str(path)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        assert completed.returncode == 2
+        assert completed.stdout == ""
+        assert completed.stderr.startswith(f"ERROR: {path} ")
+        assert "Traceback" not in completed.stderr

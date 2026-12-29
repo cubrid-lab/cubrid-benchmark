@@ -17,9 +17,19 @@ from benchmark_stats import (  # noqa: E402
 
 
 def _read_input(path_arg: str | None) -> dict[str, object]:
-    if path_arg:
-        return json.loads(Path(path_arg).read_text(encoding="utf-8"))
-    return json.load(sys.stdin)
+    source = path_arg or "stdin"
+    try:
+        if path_arg:
+            payload: object = json.loads(Path(path_arg).read_text(encoding="utf-8"))
+        else:
+            payload = json.load(sys.stdin)
+    except json.JSONDecodeError as exc:
+        raise InvalidBenchmarkStats(f"{source} is not valid JSON: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise InvalidBenchmarkStats(
+            f"{source} must contain a JSON object, got {type(payload).__name__}"
+        )
+    return payload
 
 
 def normalize(pytest_benchmark_json: Mapping[str, object]) -> list[dict[str, object]]:
@@ -71,9 +81,8 @@ def normalize(pytest_benchmark_json: Mapping[str, object]) -> list[dict[str, obj
 
 def main() -> int:
     path_arg = sys.argv[1] if len(sys.argv) > 1 else None
-    payload = _read_input(path_arg)
     try:
-        normalized = normalize(payload)
+        normalized = normalize(_read_input(path_arg))
     except InvalidBenchmarkStats as exc:
         sys.stderr.write(f"ERROR: {exc}\n")
         return 2
