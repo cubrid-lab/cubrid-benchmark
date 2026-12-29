@@ -122,6 +122,11 @@ def build_manifest(
                 f"duplicated cells {duplicated or 'none'} (a failed, cancelled or skipped cell "
                 "has no result)"
             )
+    else:
+        explicit_ids = [entry["cell_id"] for entry in entries if entry.get("cell_id")]
+        duplicated = sorted({cell for cell in explicit_ids if explicit_ids.count(cell) > 1})
+        if duplicated:
+            raise ValueError(f"Manifest contains duplicated cell_id(s): {duplicated}")
 
     return {
         "schema_version": "1.0",
