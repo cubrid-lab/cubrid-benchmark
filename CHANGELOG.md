@@ -99,6 +99,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   decision, not a claim about MySQL or PyMySQL performance.
 
 ### Fixed
+- `scripts/normalize_results.py` now exits 2 with a short error and no output when the input
+  is not valid JSON, is not UTF-8, or its top level is not an object, from a file or from
+  stdin. It used to print a traceback and exit 1 (#136).
 - Pin `pytest==9.1.1` in `python/constraints-current.txt` and
   `python/constraints-archival-1.0.0.txt`. The pinned lanes installed the newest pytest next to
   `pytest-benchmark==5.3.0`, and pytest 9.2.0 removed the private `Function._nodeid` that
