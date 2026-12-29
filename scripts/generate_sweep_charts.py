@@ -22,7 +22,7 @@ def main() -> None:
     data = json.loads(sweep_path.read_text())
     metadata, sweep = data["metadata"], data["sweep"]
 
-    row_counts = [int(k) for k in sweep.keys()]
+    row_counts = sorted(int(k) for k in sweep.keys())
     execute_ms = [sweep[str(rc)]["execute"]["mean_ms"] for rc in row_counts]
     fetch_ms = [sweep[str(rc)]["fetch"]["mean_ms"] for rc in row_counts]
     total_ms = [sweep[str(rc)]["total"]["mean_ms"] for rc in row_counts]
