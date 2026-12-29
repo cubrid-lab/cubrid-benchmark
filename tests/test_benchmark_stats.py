@@ -287,3 +287,19 @@ class TestInvalidTopLevelInput:
         assert completed.stdout == ""
         assert completed.stderr.startswith(f"ERROR: {path} ")
         assert "Traceback" not in completed.stderr
+
+    def test_non_utf8_input_via_file_exits_2_without_traceback(self, tmp_path: Path) -> None:
+        path = tmp_path / "raw.json"
+        path.write_bytes(b"\xff\xfe{\x00}\x00")
+
+        completed = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "normalize_results.py"), str(path)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        assert completed.returncode == 2
+        assert completed.stdout == ""
+        assert completed.stderr.startswith(f"ERROR: {path} ")
+        assert "Traceback" not in completed.stderr
