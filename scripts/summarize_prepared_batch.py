@@ -117,10 +117,24 @@ def summarise_semantics(raw: str) -> dict[str, Any]:
     differences = []
     for version in versions[1:]:
         res = docs[version]["results"]
-        for path_key, scen in ref.items():
-            for name, value in scen.items():
-                if _norm(value) != _norm(res.get(path_key, {}).get(name)):
-                    differences.append({"version": version, "path": path_key, "scenario": name})
+        for path_key in sorted(set(ref) | set(res)):
+            ref_scen = ref.get(path_key, {})
+            ver_scen = res.get(path_key, {})
+            for name in sorted(set(ref_scen) | set(ver_scen)):
+                in_ref = name in ref_scen
+                in_ver = name in ver_scen
+                if in_ref and not in_ver:
+                    differences.append(
+                        {"version": version, "path": path_key, "scenario": name, "status": "missing"}
+                    )
+                elif in_ver and not in_ref:
+                    differences.append(
+                        {"version": version, "path": path_key, "scenario": name, "status": "added"}
+                    )
+                elif _norm(ref_scen[name]) != _norm(ver_scen[name]):
+                    differences.append(
+                        {"version": version, "path": path_key, "scenario": name, "status": "changed"}
+                    )
     return {
         "versions": versions,
         "reference": versions[0],
