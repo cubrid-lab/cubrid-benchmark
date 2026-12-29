@@ -23,7 +23,7 @@ def _read_input(path_arg: str | None) -> dict[str, object]:
             payload: object = json.loads(Path(path_arg).read_text(encoding="utf-8"))
         else:
             payload = json.load(sys.stdin)
-    except json.JSONDecodeError as exc:
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise InvalidBenchmarkStats(f"{source} is not valid JSON: {exc}") from exc
     if not isinstance(payload, dict):
         raise InvalidBenchmarkStats(
