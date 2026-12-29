@@ -30,6 +30,10 @@ def normalize(pytest_benchmark_json: Mapping[str, object]) -> list[dict[str, obj
     ``latency_percentiles_unavailable`` says why. Invalid statistics raise
     ``InvalidBenchmarkStats``.
     """
+    if not isinstance(pytest_benchmark_json, Mapping):
+        raise InvalidBenchmarkStats(
+            f"input must be a JSON object, got {type(pytest_benchmark_json).__name__}"
+        )
     benchmarks = pytest_benchmark_json.get("benchmarks", [])
     output: list[dict[str, object]] = []
 
@@ -71,9 +75,12 @@ def normalize(pytest_benchmark_json: Mapping[str, object]) -> list[dict[str, obj
 
 def main() -> int:
     path_arg = sys.argv[1] if len(sys.argv) > 1 else None
-    payload = _read_input(path_arg)
     try:
+        payload = _read_input(path_arg)
         normalized = normalize(payload)
+    except json.JSONDecodeError as exc:
+        sys.stderr.write(f"ERROR: invalid JSON input: {exc.msg}\n")
+        return 2
     except InvalidBenchmarkStats as exc:
         sys.stderr.write(f"ERROR: {exc}\n")
         return 2
