@@ -99,6 +99,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   decision, not a claim about MySQL or PyMySQL performance.
 
 ### Fixed
+- `scripts/normalize_results.py` now exits 2 with a short error and no output when the input
+  is not valid JSON, is not UTF-8, or its top level is not an object, from a file or from
+  stdin. It used to print a traceback and exit 1 (#136).
 - `scripts/collect_metrics.py` now rejects a benchmark result that contains a non-finite number
   (a nested `NaN`, `Infinity`, `-Infinity` or an overflowing exponent such as `1e999`) with exit
   status 2 and `result_status` `invalid_json` when the child exits 0, instead of treating it as
