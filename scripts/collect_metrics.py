@@ -17,8 +17,10 @@ platforms the unit is unknown and the value is reported as unavailable.
 
 Exit status: the command's own non-zero status is returned unchanged. When the command succeeds
 but does not write its result file (any earlier file is removed before the command starts), or
-writes one that is not valid UTF-8 JSON, the exit status is 2 and ``result_status``
-records which. When ``--metrics-json`` names the same file as ``--result-json`` (including a
+writes one that is not valid UTF-8 JSON or contains a non-finite number (NaN, Infinity, -Infinity,
+or a number such as 1e999 that overflows to infinity), the exit status is 2 and ``result_status``
+records which. The metrics file is always written as strict JSON with no non-finite numbers. When
+``--metrics-json`` names the same file as ``--result-json`` (including a
 relative/absolute alias or a link to it), the wrapper exits 2 before removing anything or
 starting the command, because writing the metrics would replace the raw benchmark result.
 """
@@ -27,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import resource
 import subprocess
@@ -40,18 +43,33 @@ EXIT_USAGE = 2
 RU_MAXRSS_UNITS = {"linux": ("KiB", 1), "darwin": ("bytes", 1024)}
 
 
+def _parse_finite_float(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError(f"non-finite JSON number: {text}")
+    return value
+
+
+def _reject_json_constant(token: str) -> float:
+    raise ValueError(f"non-finite JSON number: {token}")
+
+
 def _read_result(path: Path) -> tuple[str, object]:
     if not path.exists():
         return "missing", None
     try:
-        return "ok", json.loads(path.read_text(encoding="utf-8"))
-    except ValueError as exc:  # JSONDecodeError and UnicodeDecodeError
+        return "ok", json.loads(
+            path.read_text(encoding="utf-8"),
+            parse_constant=_reject_json_constant,
+            parse_float=_parse_finite_float,
+        )
+    except ValueError as exc:  # JSONDecodeError, UnicodeDecodeError and non-finite numbers
         return "invalid_json", str(exc)
 
 
 def _write_json(path: Path, payload: object) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(payload, indent=2, allow_nan=False) + "\n", encoding="utf-8")
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:

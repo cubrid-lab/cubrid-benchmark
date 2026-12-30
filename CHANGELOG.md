@@ -102,6 +102,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - `scripts/normalize_results.py` now exits 2 with a short error and no output when the input
   is not valid JSON, is not UTF-8, or its top level is not an object, from a file or from
   stdin. It used to print a traceback and exit 1 (#136).
+- `scripts/collect_metrics.py` now rejects a benchmark result that contains a non-finite number
+  (a nested `NaN`, `Infinity`, `-Infinity` or an overflowing exponent such as `1e999`) with exit
+  status 2 and `result_status` `invalid_json` when the child exits 0, instead of treating it as
+  valid JSON. A child failure still returns its own exit code, finite results are unchanged, and
+  the metrics artifact is written as strict JSON with no non-finite numbers (#94).
 - Pin `pytest==9.1.1` in `python/constraints-current.txt` and
   `python/constraints-archival-1.0.0.txt`. The pinned lanes installed the newest pytest next to
   `pytest-benchmark==5.3.0`, and pytest 9.2.0 removed the private `Function._nodeid` that
