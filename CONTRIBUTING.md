@@ -225,7 +225,7 @@ means urgency, size means estimated effort; neither implies PR approval.
 
 Human contributors may work on unclaimed tasks without an AI tool or a mandatory
 pre-approval. Maintainer-operated autonomous agents must have authorization and
-a confirmed implementer assignment before taking reserved tasks. Coordinate
+a confirmed implementer assignment before taking non-newcomer tasks. Coordinate
 with active PR owners, keep one independent change per PR, and report which
 tests, benchmark lanes and actual runs were **not** performed. Required final-head
 GitHub CI and maintainer review remain authoritative. Historical plans in
@@ -281,3 +281,13 @@ Do not configure or depend on GitHub Projects/boards. Priority measures impact,
 and size estimates effort; neither represents work-in-progress.
 This guidance introduces no new automated merge gate and does not supersede
 this repository's design, testing, security, or release requirements.
+
+## Human-led and bounded autonomous contributions
+
+Human-only and human-directed AI-assisted contributions are equally welcome under the existing unclaimed-work path; no agent tool or tool-specific reviewer is required.
+
+`good first issue` and any newcomer-reserved task are exclusively for human-led contributors, including people who direct AI assistance. Autonomous agents (external or maintainer-operated) must never claim, comment on, edit, assign, relabel, close, implement, submit PRs for, or otherwise take over or bypass existing newcomer-reserved issues. There are no exceptions, even with specific maintainer authorization. Human maintainers manage any newcomer issue lifecycle; agents may discover and report new opportunities without taking ownership or touching existing issues.
+
+External or maintainer-operated autonomous agents may participate only on explicitly authorized, narrowly scoped, non-reserved local issues with an accountable human operator and a verified GitHub assignee. Check ownership and overlapping PRs, record acceptance criteria, affected files, non-goals and stop conditions before work, and stop when scope, permission, safety or evidence is uncertain. This is not authorization for other work, workflow privileges, merge or release. Report material agent involvement, actual checks and results, omitted checks, residual risks and the extent of human verification truthfully. No evaluation score or AI review replaces applicable CI, independent review or required human approval.
+
+Preserve reproducible benchmark methods, raw evidence, version/context, comparison semantics and actual run counts; no fabricated benchmark numbers. Existing local engineering, testing, security, review and release requirements remain unchanged. Record and review actual evidence from a bounded pilot before expanding autonomous participation.
