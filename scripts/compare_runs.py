@@ -66,7 +66,7 @@ def _parse_scalar(raw_value: str) -> object:
             return value[1:-1]
         return decoded if isinstance(decoded, str) else value[1:-1]
     if value.startswith("'") and value.endswith("'") and len(value) >= 2:
-        return value[1:-1]
+        return value[1:-1].replace("''", "'")
     try:
         if any(marker in value for marker in (".", "e", "E")):
             return float(value)
@@ -85,11 +85,15 @@ def _strip_comment(value: str) -> str:
             if quote == '"' and char == "\\":
                 index += 2
                 continue
+            if quote == "'" and value[index : index + 2] == "''":
+                index += 2
+                continue
             if char == quote:
                 return value[: index + 1]
             index += 1
         return value
-    return value.split("#", 1)[0].rstrip()
+    # YAML starts a comment only at a "#" that follows whitespace: "devbox#2" is one value.
+    return re.split(r"(?:^|\s)#", value, maxsplit=1)[0].rstrip()
 
 
 _BLOCK_SCALAR = re.compile(r"[|>][-+0-9]*")
