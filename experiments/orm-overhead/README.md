@@ -57,13 +57,19 @@ Per operation (`steps[]` in worker output):
 From repository root:
 
 ```bash
-# 1) Start databases
+# 1) Install the Python packages
+python -m pip install -r python/requirements.txt
+
+# 2) Start databases (creates benchdb)
 docker compose -f docker/compose.yml up -d
 
-# 2) Prepare an input JSON file for workers (example path)
+# 3) Wait until the CUBRID broker accepts connections
+python scripts/wait_for_cubrid.py
+
+# 4) Prepare an input JSON file for workers (see the minimal example below)
 # /tmp/orm_overhead_input.json
 
-# 3) Run all three variants
+# 5) Run all three variants
 python experiments/orm-overhead/workers/worker_raw_pycubrid.py /tmp/orm_overhead_input.json
 python experiments/orm-overhead/workers/worker_sqlalchemy_core.py /tmp/orm_overhead_input.json
 python experiments/orm-overhead/workers/worker_sqlalchemy_orm.py /tmp/orm_overhead_input.json
@@ -73,7 +79,7 @@ python experiments/orm-overhead/workers/worker_sqlalchemy_orm.py /tmp/orm_overhe
 
 ```json
 {
-  "dsn": "cubrid+pycubrid://dba@localhost:33000/testdb",
+  "dsn": "cubrid+pycubrid://dba@localhost:33000/benchdb",
   "steps": [],
   "concurrency": 1,
   "duration_s": 10,
