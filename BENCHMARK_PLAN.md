@@ -4,7 +4,7 @@
 > regression measurement of the CUBRID Python stack (pycubrid, sqlalchemy-cubrid, CUBRIDdb as a
 > reference); see `README.md`. The Track A metric below, `pycubrid / PyMySQL`, is **retired**:
 > it divides measurements from two different DBMS engines and cannot isolate driver overhead.
-> The Track B comparison with MySQL is retired too, and its code was removed in December 2026; the
+> The Track B comparison with MySQL is retired too, and its code was removed in #80; the
 > Go, TypeScript and Rust suites stay as optional CUBRID-only research. The rest of this
 > plan is kept unchanged as the March 2026 record.
 >

@@ -388,6 +388,25 @@ class TestGenerateReport:
             assert "0.00019" in text
         assert generate_report._format_number(0.00003) == "0"
 
+    def test_reports_count_rows_that_are_not_comparable(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        paths = {}
+        for name, database in (("current", "cubrid"), ("baseline", "mixed")):
+            payload = _benchforge_payload()
+            cast(list[dict[str, Any]], payload["results"])[0]["database"] = database
+            paths[name] = tmp_path / f"{name}.json"
+            _write_json(paths[name], payload)
+        argv = ["generate_report.py", "--output-dir", str(tmp_path / "out")]
+        argv += ["--input", str(paths["current"]), "--baseline", str(paths["baseline"])]
+        monkeypatch.setattr(sys, "argv", argv)
+
+        assert generate_report.main() == 0
+
+        for report in ("report.md", "report.html"):
+            text = (tmp_path / "out" / report).read_text(encoding="utf-8")
+            assert "0 unavailable, 1 not comparable" in text
+
     def test_comparable_group_mismatch_returns_error(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:

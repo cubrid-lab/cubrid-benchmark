@@ -2,8 +2,7 @@
 
 How the CUBRID Benchmark suite measures the CUBRID Python stack. The maintained track compares
 pycubrid and sqlalchemy-cubrid revisions (and the CUBRIDdb reference in experiments) **on the same
-CUBRID server**. The cross-database CUBRID vs MySQL material below is marked as historical or as
-Track B research.
+CUBRID server**. The cross-database CUBRID vs MySQL material below is marked as historical.
 
 ## Overview (maintained pinned lane)
 

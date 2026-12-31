@@ -40,7 +40,7 @@ The Go, TypeScript and Rust research suites and `make all` use this stack:
 
 ### Retired MySQL comparison
 
-Until December 2026 this repository could also run MySQL 8.0 next to CUBRID. Every maintained
+Until #80 this repository could also run MySQL 8.0 next to CUBRID. Every maintained
 command, workflow job, driver dependency and scenario is now CUBRID-only.
 `tests/test_cubrid_only_lanes.py` rejects the other databases, drivers, images and URLs that it
 lists; one that is not on its list still needs a reviewer. The recorded results are unchanged in
@@ -58,7 +58,9 @@ git worktree add ../cubrid-benchmark-mysql-archive e38a6cb327f5f15a8bc309b7ecdff
 
 Its `Makefile` target `historical-python-mysql` and its `README.md` explain the setup. This is the
 code as it was, not an exact reproduction of the 2026-03 runs: those experiments record their own
-commands, versions and revisions.
+commands and the versions and revisions that are known. `baseline-multilang` does not name the
+versions of its MySQL drivers, and its Python run came from a source tree with uncommitted changes,
+so its commit does not identify the exact code.
 
 `make up` in an older revision also started a MySQL container. `make down` and `make clean` no longer
 remove it. To delete that container and its data, run:

@@ -236,7 +236,9 @@ def _nested_mapping(payload: Mapping[str, object], *keys: str) -> Mapping[str, o
 
 
 def _comparison_summary(comparisons: Sequence[OperationComparison]) -> dict[str, int]:
-    counts = {"improved": 0, "neutral": 0, "alert": 0, "fail": 0, "missing": 0}
+    counts = dict.fromkeys(
+        ("improved", "neutral", "alert", "fail", "missing", "not_comparable"), 0
+    )
     for item in comparisons:
         counts[item.status] = counts.get(item.status, 0) + 1
     return counts
@@ -341,7 +343,8 @@ def _render_markdown(
         lines.append(
             "- Status counts: "
             f"{counts['improved']} improved, {counts['neutral']} neutral, "
-            f"{counts['alert']} alerts, {counts['fail']} fails, {counts['missing']} unavailable"
+            f"{counts['alert']} alerts, {counts['fail']} fails, {counts['missing']} unavailable, "
+            f"{counts['not_comparable']} not comparable"
         )
         lines.append("")
 
@@ -564,7 +567,8 @@ def _render_html(
                 "<li><strong>Status counts:</strong> "
                 f"{counts['improved']} improved, {counts['neutral']} neutral, "
                 f"{counts['alert']} alerts, "
-                f"{counts['fail']} fails, {counts['missing']} unavailable</li>",
+                f"{counts['fail']} fails, {counts['missing']} unavailable, "
+                f"{counts['not_comparable']} not comparable</li>",
                 "</ul></section>",
             ]
         )
@@ -609,6 +613,7 @@ def _render_html(
     .status-alert td:last-child {{ color: #9a6700; font-weight: 700; }}
     .status-fail td:last-child {{ color: #cf222e; font-weight: 700; }}
     .status-missing td:last-child {{ color: #57606a; font-weight: 700; }}
+    .status-not_comparable td:last-child {{ color: #57606a; font-weight: 700; }}
     .detail-card {{
       border: 1px solid #d0d7de;
       border-radius: 8px;
