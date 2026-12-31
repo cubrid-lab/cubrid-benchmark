@@ -278,7 +278,13 @@ class TestComparator:
         ],
     )
     def test_duplicate_json_keys_in_results_are_rejected(
-        self, tmp_path: Path, bad_side: str, raw_json: str, dup_key: str
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        bad_side: str,
+        raw_json: str,
+        dup_key: str,
     ) -> None:
         baseline = _write_run(
             tmp_path / "b", role="baseline", identity=_identity(), ops={"insert": 100.0}
@@ -290,19 +296,22 @@ class TestComparator:
         bad_path = bad_run / "raw" / "results.json"
         bad_path.write_text(raw_json, encoding="utf-8")
         out_path = tmp_path / "report.json"
-
-        code, stdout, stderr = _cli(
-            "--baseline",
+        argv = [
+            "compare_runs.py",
+            "--baseline-dir",
             str(baseline),
-            "--candidate",
+            "--candidate-dir",
             str(candidate),
             "--output",
             str(out_path),
-        )
-        assert code == 2
-        assert stdout == ""
-        assert str(bad_path) in stderr
-        assert dup_key in stderr
+        ]
+        monkeypatch.setattr(sys, "argv", argv)
+
+        assert compare_runs.main() == compare_runs.EXIT_ERROR
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert str(bad_path) in captured.err
+        assert dup_key in captured.err
         assert not out_path.exists()
 
     @pytest.mark.parametrize("unit", ["ms", None])
