@@ -610,7 +610,8 @@ def _status_for_change(percent_change: float, alert_threshold: float, fail_thres
         return "fail"
     if percent_change <= -alert_threshold:
         return "alert"
-    if percent_change > 0:
+    # Same ±threshold band as generate_report.py: a smaller speed-up is noise, not "improved".
+    if percent_change >= alert_threshold:
         return "improved"
     return "neutral"
 

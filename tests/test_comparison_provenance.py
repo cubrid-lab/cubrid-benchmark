@@ -372,6 +372,13 @@ class TestComparator:
         assert [op["percent_change"] for op in report["operations"]] == [-1.0, 0.5]
 
     @pytest.mark.parametrize(
+        ("percent", "status"),
+        [(0.01, "neutral"), (4.99, "neutral"), (5.0, "improved"), (5.01, "improved")],
+    )
+    def test_improved_needs_the_alert_threshold(self, percent: float, status: str) -> None:
+        assert compare_runs._status_for_change(percent, 5.0, 10.0) == status
+
+    @pytest.mark.parametrize(
         ("payload", "message"),
         [
             (
