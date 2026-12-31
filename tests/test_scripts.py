@@ -367,3 +367,41 @@ class TestGenerateReport:
 
         assert exit_code == 1
         assert "baseline.comparable_group must match input.comparable_group" in captured.err
+
+    @pytest.mark.parametrize("role", ["input", "baseline"])
+    def test_repeated_result_name_returns_error_and_writes_no_report(
+        self,
+        role: str,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        current_path = tmp_path / "current.json"
+        baseline_path = tmp_path / "baseline.json"
+        output_dir = tmp_path / "out"
+        current_payload = _benchforge_payload()
+        baseline_payload = _benchforge_payload()
+        repeated = cast(dict[str, Any], current_payload if role == "input" else baseline_payload)
+        repeated["results"].append({**repeated["results"][0], "driver": "other", "value": 1.0})
+        _write_json(current_path, current_payload)
+        _write_json(baseline_path, baseline_payload)
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "generate_report.py",
+                "--input",
+                str(current_path),
+                "--output-dir",
+                str(output_dir),
+                "--baseline",
+                str(baseline_path),
+            ],
+        )
+
+        exit_code = generate_report.main()
+        captured = capsys.readouterr()
+
+        assert exit_code == 1
+        assert f"{role}.results[1].name 'op_a' is repeated" in captured.err
+        assert not output_dir.exists()
