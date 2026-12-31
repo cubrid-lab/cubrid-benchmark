@@ -200,7 +200,9 @@ Metrics artifact fields (`metrics.memory`):
 Top-level `result_status` is `ok`, `missing` or `invalid_json`. A failing command keeps its own
 exit status. The result file is removed before the command starts, so a stale file from an
 earlier run is never reported as this run's output. A successful command whose result file is
-then missing, not UTF-8 or not valid JSON exits 2.
+then missing, not UTF-8 or not valid JSON exits 2. A command that cannot be started (not found
+or not executable) also exits 2 with one error line, and the metrics file then records
+`returncode: null` and `start_error` instead of keeping an older run's metrics.
 
 ## Language-Specific Drivers
 

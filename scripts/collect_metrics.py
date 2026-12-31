@@ -22,7 +22,10 @@ or a number such as 1e999 that overflows to infinity), the exit status is 2 and 
 records which. The metrics file is always written as strict JSON with no non-finite numbers. When
 ``--metrics-json`` names the same file as ``--result-json`` (including a
 relative/absolute alias or a link to it), the wrapper exits 2 before removing anything or
-starting the command, because writing the metrics would replace the raw benchmark result.
+starting the command, because writing the metrics would replace the raw benchmark result. A
+missing command after ``--`` also exits 2 before anything is removed. A command that cannot be
+started (not found, not executable) prints one ERROR line, exits 2 and writes metrics with
+``returncode: null`` and ``start_error``, so no earlier metrics file is left looking current.
 """
 
 from __future__ import annotations
@@ -185,7 +188,11 @@ def memory_metrics(before: int, after: int, platform: str) -> dict[str, object]:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
-    command = _normalize_command(args.command)
+    try:
+        command = _normalize_command(args.command)
+    except ValueError as exc:
+        sys.stderr.write(f"ERROR: {exc}\n")
+        return EXIT_USAGE
 
     result_path = Path(args.result_json)
     metrics_path = (
@@ -203,7 +210,20 @@ def main(argv: list[str] | None = None) -> int:
     # The command must write the result now: a stale file from an earlier run is not its output.
     result_path.unlink(missing_ok=True)
     usage_before = resource.getrusage(resource.RUSAGE_CHILDREN)
-    completed = subprocess.run(command, check=False)
+    try:
+        completed = subprocess.run(command, check=False)
+    except OSError as exc:
+        sys.stderr.write(f"ERROR: cannot start command {command[0]!r}: {exc}\n")
+        _write_json(
+            metrics_path,
+            {
+                "result_file": str(result_path),
+                "result_status": "missing",
+                "result": {},
+                "metrics": {"command": command, "returncode": None, "start_error": str(exc)},
+            },
+        )
+        return EXIT_USAGE
     usage_after = resource.getrusage(resource.RUSAGE_CHILDREN)
 
     memory = memory_metrics(int(usage_before.ru_maxrss), int(usage_after.ru_maxrss), sys.platform)

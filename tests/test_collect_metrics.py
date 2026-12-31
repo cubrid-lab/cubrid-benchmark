@@ -425,3 +425,36 @@ def test_real_child_peak_matches_the_childs_own_reading(tmp_path: Path) -> None:
     # because the child holds a 32 MiB block that the wrapper never allocates.
     assert child_own_kb <= memory["child_peak_rss_kb"] <= child_own_kb + 1024
     assert memory["child_peak_rss_kb"] >= 32 * 1024
+
+
+def test_unstartable_command_exits_2_and_replaces_old_metrics(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    result = tmp_path / "r.json"
+    metrics = tmp_path / "m.json"
+    metrics.write_text('{"old": true}', encoding="utf-8")
+
+    rc = collect_metrics.main(
+        ["--result-json", str(result), "--metrics-json", str(metrics), "--", "no-such-cmd-161"]
+    )
+
+    err = capsys.readouterr().err
+    assert rc == collect_metrics.EXIT_USAGE
+    assert err.count("\n") == 1 and "no-such-cmd-161" in err and "Traceback" not in err
+    payload = json.loads(metrics.read_text(encoding="utf-8"))
+    assert payload["metrics"]["returncode"] is None
+    assert payload["metrics"]["start_error"]
+    assert "old" not in payload
+
+
+def test_missing_command_exits_2_and_keeps_existing_result(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    result = tmp_path / "r.json"
+    result.write_text("{}", encoding="utf-8")
+
+    rc = collect_metrics.main(["--result-json", str(result), "--"])
+
+    assert rc == collect_metrics.EXIT_USAGE
+    assert "command is required" in capsys.readouterr().err
+    assert result.exists()
