@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import io
 import json
 import subprocess
 import sys
@@ -538,6 +539,39 @@ class TestDraftsAgreeWithEvidence:
         assert gap_to_issue.main(argv + ["--output-dir", str(out)]) == gap_to_issue.EXIT_ERROR
         assert "at least 3 independent trials" in capsys.readouterr().err
         assert not out.exists()
+
+    @pytest.mark.parametrize("text", ["[]", "null", '"report"', "7"])
+    @pytest.mark.parametrize("source", ["file", "stdin"])
+    def test_non_object_report_exits_2_with_one_line(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        monkeypatch: pytest.MonkeyPatch,
+        text: str,
+        source: str,
+    ) -> None:
+        out = tmp_path / "drafts"
+        if source == "file":
+            report_path = tmp_path / "evidence.json"
+            report_path.write_text(text, encoding="utf-8")
+            argv = ["--report", str(report_path)]
+        else:
+            monkeypatch.setattr(sys, "stdin", io.StringIO(text))
+            argv = []
+
+        assert gap_to_issue.main(argv + ["--output-dir", str(out)]) == gap_to_issue.EXIT_ERROR
+        err = capsys.readouterr().err
+        assert err.count("\n") == 1 and "expected a JSON object" in err
+        assert not out.exists()
+
+    def test_filing_rejects_a_non_object_report(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        evidence = tmp_path / "evidence.json"
+        evidence.write_text("[]", encoding="utf-8")
+
+        assert filer.main(["--evidence", str(evidence)]) == 2
+        assert "expected a JSON object" in capsys.readouterr().err
 
     def test_issue_drafting_honours_a_stricter_minimum(self, tmp_path: Path) -> None:
         report = self._report(tmp_path, 0.88)
