@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed
+- `scripts/compare_runs.py` labels a change `improved` only when it reaches the alert threshold
+  in the positive direction (the same ±5% band as `scripts/generate_report.py`); a smaller
+  speed-up is `neutral`. The improved/neutral counts, and the pull request comment built from
+  them, can therefore differ from earlier reports. Alert and fail rules and exit codes are
+  unchanged.
+
 ### Changed
 - Use the current organization name everywhere: "CUBRID Lab" in prose and the license, and
   `cubrid-lab` in URLs (repository links, the Rust `cubrid-rs` git dependency at the same pinned
