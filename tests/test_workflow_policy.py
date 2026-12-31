@@ -382,3 +382,46 @@ class TestRequiredResults:
             capsys.readouterr().out
         )
         assert not summary.exists()
+
+    def test_summary_distinguishes_invalid_from_missing_files(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        (tmp_path / "python_tier1.json").write_text("{not json")
+        summary = tmp_path / "summary.md"
+        monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+
+        assert check_required_results.main(["--lane", "full", "--dir", str(tmp_path)]) == 1
+        assert "- `python_tier1.json`: invalid" in summary.read_text(encoding="utf-8")
+
+        (tmp_path / "python_tier1.json").write_text("")
+        summary.unlink()
+        assert check_required_results.main(["--lane", "full", "--dir", str(tmp_path)]) == 1
+        assert "- `python_tier1.json`: missing" in summary.read_text(encoding="utf-8")
+
+    def test_outcome_that_never_ran_is_not_run_without_a_warning(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        summary = tmp_path / "summary.md"
+        monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+
+        rc = check_required_results.main(
+            [
+                "--lane",
+                "outcomes",
+                "--dir",
+                str(tmp_path),
+                "--outcomes",
+                "setup-node= go-tier0=success rust=cancelled",
+            ]
+        )
+
+        out = capsys.readouterr().out
+        text = summary.read_text(encoding="utf-8")
+        assert rc == 0
+        assert "| setup-node | not run |" in text
+        assert "| go-tier0 | success |" in text
+        assert "optional track setup-node" not in out
+        assert "::warning::optional track rust finished with outcome cancelled" in out

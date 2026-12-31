@@ -81,7 +81,7 @@ def parse_outcomes(text: str) -> dict[str, str]:
     outcomes: dict[str, str] = {}
     for item in text.split():
         name, _, outcome = item.partition("=")
-        outcomes[name] = outcome or "unknown"
+        outcomes[name] = outcome
     return outcomes
 
 
@@ -104,9 +104,14 @@ def main(argv: list[str] | None = None) -> int:
     if REQUIRED[args.lane]:
         lines += [f"### Required results ({args.lane} lane)", ""]
     for relative in REQUIRED[args.lane]:
-        lines.append(
-            f"- `{relative}`: {'missing' if any(relative in p for p in problems) else 'ok'}"
-        )
+        path = Path(args.dir) / relative
+        if not path.is_file() or path.stat().st_size == 0:
+            state = "missing"
+        elif any(relative in p for p in problems):
+            state = "invalid"
+        else:
+            state = "ok"
+        lines.append(f"- `{relative}`: {state}")
 
     outcomes = parse_outcomes(args.outcomes)
     if outcomes:
