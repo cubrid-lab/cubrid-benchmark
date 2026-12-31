@@ -219,7 +219,13 @@ def markdown(s: dict[str, Any]) -> str:
 
 
 def main() -> None:
+    if len(sys.argv) != 2:
+        print(__doc__.split("\n\n")[1], file=sys.stderr)
+        sys.exit(2)
     run_dir = sys.argv[1]
+    raw = os.path.join(run_dir, "raw")
+    if not glob.glob(os.path.join(raw, "compare_*_t*.json")):
+        sys.exit(f"error: no compare_*_t*.json files in {raw}")
     s = summarise(run_dir)
     d = os.path.join(run_dir, "derived")
     os.makedirs(d, exist_ok=True)
