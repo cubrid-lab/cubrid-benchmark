@@ -24,7 +24,7 @@ import platform
 import re
 from pathlib import Path
 
-from packaging.requirements import Requirement
+from packaging.requirements import InvalidRequirement, Requirement
 from packaging.version import Version
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -93,7 +93,11 @@ def read_pins(path: Path) -> dict[str, str]:
         line = raw.split("#", 1)[0].strip()
         if not line:
             continue
-        requirement = Requirement(line)
+        try:
+            requirement = Requirement(line)
+        except InvalidRequirement as exc:
+            reason = str(exc).splitlines()[0]
+            raise LaneError(f"{path}: {line!r} is not a valid requirement: {reason}") from exc
         specifiers = list(requirement.specifier)
         if len(specifiers) != 1 or specifiers[0].operator != "==":
             raise LaneError(f"{path}: {line!r} is not an exact '==' pin")
@@ -170,13 +174,20 @@ def verify_install(pins: dict[str, str], source_sha: str | None) -> dict[str, ob
 
 def package_cell(args: argparse.Namespace) -> dict[str, object]:
     out = Path(args.dir)
-    versions = json.loads((out / "versions.json").read_text(encoding="utf-8"))
-    pycubrid = versions["packages"]["pycubrid"]
-    driver_version = (
-        f"{pycubrid['version']}+{pycubrid['commit_id'][:12]}"
-        if pycubrid.get("source") == "vcs"
-        else pycubrid["version"]
-    )
+    versions_path = out / "versions.json"
+    try:
+        versions = json.loads(versions_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise LaneError(f"{versions_path} is not valid JSON: {exc}") from exc
+    try:
+        pycubrid = versions["packages"]["pycubrid"]
+        driver_version = (
+            f"{pycubrid['version']}+{pycubrid['commit_id'][:12]}"
+            if pycubrid.get("source") == "vcs"
+            else pycubrid["version"]
+        )
+    except (KeyError, TypeError) as exc:
+        raise LaneError(f"{versions_path} has no usable pycubrid entry: {exc}") from exc
     result = out / args.result
     if not result.is_file():
         raise LaneError(f"measured result {result} is missing")

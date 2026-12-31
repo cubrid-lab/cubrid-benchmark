@@ -424,3 +424,46 @@ def test_demo_runner_reproduces_the_pinned_lane_capture() -> None:
         assert (role == "candidate") == bool(baseline)
         commands.append(run_dir.split("_", 1)[1])
     assert sorted(commands) == recorded
+
+
+@pytest.mark.parametrize(
+    ("versions_content", "expected_reason"),
+    [
+        ("{not json", "not valid JSON"),
+        ('{"packages": {"sqlalchemy": {"version": "2.0.0"}}}', "no usable pycubrid entry"),
+    ],
+    ids=["invalid-json", "missing-pycubrid"],
+)
+def test_package_cell_unreadable_versions_reports_one_error_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], versions_content: str, expected_reason: str
+) -> None:
+    out = tmp_path / "cell"
+    out.mkdir()
+    versions_path = out / "versions.json"
+    versions_path.write_text(versions_content, encoding="utf-8")
+    (out / "python_tier1_pycubrid.json").write_text('{"benchmarks": [{}]}', encoding="utf-8")
+
+    args = ["package-cell", "--dir", str(out), "--lane", "release", "--python", "3.11", "--cubrid", "10.2"]
+    assert python_lanes.main(args) == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 1
+    assert lines[0].startswith("::error::")
+    assert str(versions_path) in lines[0]
+    assert expected_reason in lines[0]
+
+
+def test_verify_install_invalid_pin_reports_one_error_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    constraints = tmp_path / "constraints.txt"
+    constraints.write_text('pycubrid = 1\n', encoding="utf-8")
+    output = tmp_path / "versions.json"
+
+    args = ["verify-install", "--constraints", str(constraints), "--output", str(output)]
+    assert python_lanes.main(args) == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 1
+    assert lines[0].startswith("::error::")
+    assert str(constraints) in lines[0]
+    assert "pycubrid = 1" in lines[0]
+    assert not output.exists()
