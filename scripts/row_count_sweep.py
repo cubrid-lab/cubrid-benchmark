@@ -171,6 +171,12 @@ def main() -> None:
     if args.max_rows < ROW_COUNTS[0]:
         parser.error(f"--max-rows must be at least {ROW_COUNTS[0]}")
 
+    output_path = Path(args.output)
+    try:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        parser.error(f"cannot create output folder {output_path.parent}: {e}")
+
     conn = None
     bench_sweep_created = False
     original_error: Exception | None = None
@@ -245,7 +251,6 @@ def main() -> None:
         raise RuntimeError(f"Cleanup failed: {cleanup_errors[0]}")
 
     if results is not None:
-        output_path = Path(args.output)
         output_path.write_text(json.dumps(results, indent=2) + "\n")
         print(f"\nResults written to {output_path}")
 

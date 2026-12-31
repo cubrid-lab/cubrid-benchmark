@@ -298,3 +298,49 @@ def test_main_cleanup_only_failure_writes_no_output(monkeypatch, tmp_path):
 
     assert not output.exists()
     conn.close.assert_called_once()
+
+
+def test_main_creates_missing_output_folder(monkeypatch, tmp_path):
+    output = tmp_path / "runs" / "r1" / "raw" / "sweep.json"
+    monkeypatch.setattr(sweep, "Connection", MagicMock(return_value=MagicMock()))
+    monkeypatch.setattr(sweep, "setup_table", MagicMock())
+    monkeypatch.setattr(sweep, "bench_select_fetch", _fake_measurement)
+    monkeypatch.setattr(sweep, "teardown_table", MagicMock())
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "row_count_sweep.py",
+            "--iterations",
+            "1",
+            "--warmup",
+            "0",
+            "--max-rows",
+            "100",
+            "--output",
+            str(output),
+        ],
+    )
+
+    sweep.main()
+
+    assert json.loads(output.read_text())["metadata"]["iterations"] == 1
+
+
+def test_main_stops_before_connecting_when_output_folder_cannot_be_created(
+    monkeypatch, tmp_path, capsys
+):
+    blocker = tmp_path / "blocker"
+    blocker.write_text("a file, not a folder")
+    connection = MagicMock()
+    monkeypatch.setattr(sweep, "Connection", connection)
+    monkeypatch.setattr(
+        sys, "argv", ["row_count_sweep.py", "--output", str(blocker / "sub" / "sweep.json")]
+    )
+
+    with pytest.raises(SystemExit) as exit_info:
+        sweep.main()
+
+    assert exit_info.value.code == 2
+    assert "cannot create output folder" in capsys.readouterr().err
+    connection.assert_not_called()
