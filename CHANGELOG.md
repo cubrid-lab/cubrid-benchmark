@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed
+- Go Tier 1 benchmarks now seed explicit keys `1..1000`, so `select_by_pk`, `update_indexed` and
+  `delete_sequential` address rows that exist. `select_by_pk` fails unless exactly one row is
+  returned, and the update and delete fail unless `RowsAffected()` is 1. Go Tier 1 results from
+  before this change (2026-03) are not comparable with new ones (#153).
+
 ### Changed
 - Use the current organization name everywhere: "CUBRID Lab" in prose and the license, and
   `cubrid-lab` in URLs (repository links, the Rust `cubrid-rs` git dependency at the same pinned
