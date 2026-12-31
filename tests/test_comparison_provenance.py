@@ -295,6 +295,37 @@ class TestComparator:
         with pytest.raises(ValueError, match="Ambiguous operation name"):
             compare_runs._extract_pytest_results(payload)
 
+    def test_pytest_values_keep_full_precision(self) -> None:
+        payload = {"benchmarks": [{"name": "slow", "stats": {"ops": 0.00144}}]}
+
+        assert compare_runs._extract_pytest_results(payload)["slow"]["value"] == 0.00144
+
+    def test_slow_benchmark_change_is_not_hidden_by_rounding(self, tmp_path: Path) -> None:
+        def pytest_run(name: str, ops: float) -> Path:
+            run = _write_run(tmp_path / name, role=name, identity=_identity(), ops=OPS)
+            payload = {"benchmarks": [{"name": "slow", "stats": {"ops": ops}}]}
+            (run / "raw" / "results.json").write_text(json.dumps(payload), encoding="utf-8")
+            return run
+
+        report = _compare(pytest_run("baseline", 0.00144), pytest_run("candidate", 0.00135))
+
+        [operation] = report["operations"]
+        assert operation["percent_change"] == pytest.approx(-6.25, abs=0.01)
+        assert operation["status"] == "alert"
+
+    def test_tiny_throughput_on_both_sides_compares(self, tmp_path: Path) -> None:
+        def pytest_run(name: str) -> Path:
+            run = _write_run(tmp_path / name, role=name, identity=_identity(), ops=OPS)
+            payload = {"benchmarks": [{"name": "slow", "stats": {"ops": 0.00004}}]}
+            (run / "raw" / "results.json").write_text(json.dumps(payload), encoding="utf-8")
+            return run
+
+        report = _compare(pytest_run("baseline"), pytest_run("candidate"))
+
+        [operation] = report["operations"]
+        assert operation["percent_change"] == 0.0
+        assert operation["status"] == "neutral"
+
     @pytest.mark.parametrize(
         ("baseline_value", "candidate_value", "side"),
         [

@@ -325,7 +325,7 @@ def _extract_pytest_results(payload: Mapping[str, object]) -> dict[str, dict[str
 
         operations[name] = {
             "name": name,
-            "value": round(value, 4),
+            "value": value,
             "unit": "ops/sec",
             "source": "pytest-benchmark",
         }
