@@ -965,6 +965,38 @@ class TestSerialization:
 
         assert compare_runs._parse_run_yaml(path) == {"a": 'x "#1" y', "b": "plain", "c": "q # r"}
 
+    def test_hash_without_leading_space_is_part_of_an_unquoted_value(self, tmp_path: Path) -> None:
+        path = tmp_path / "run.yaml"
+        path.write_text(
+            "a: devbox#2-cubrid114\nb: devbox # note\nc: devbox\t# note\n",
+            encoding="utf-8",
+        )
+
+        assert compare_runs._parse_run_yaml(path) == {
+            "a": "devbox#2-cubrid114",
+            "b": "devbox",
+            "c": "devbox",
+        }
+
+    def test_doubled_single_quote_is_one_quote_character(self, tmp_path: Path) -> None:
+        path = tmp_path / "run.yaml"
+        path.write_text(
+            "a: 'don''t compare'\n"
+            "b: 'don''t' # comment\n"
+            "c: 'it''s # not a comment'\n"
+            'd: "closed" # comment\n'
+            "e: 'closed'# comment\n",
+            encoding="utf-8",
+        )
+
+        assert compare_runs._parse_run_yaml(path) == {
+            "a": "don't compare",
+            "b": "don't",
+            "c": "it's # not a comment",
+            "d": "closed",
+            "e": "closed",
+        }
+
 
 def _insert_after(text: str, anchor: str, extra: str) -> str:
     """Insert ``extra`` lines right after the first line that starts with ``anchor``."""
