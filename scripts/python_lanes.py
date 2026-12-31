@@ -25,6 +25,7 @@ import re
 from pathlib import Path
 
 from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
 from packaging.version import Version
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -89,15 +90,22 @@ def plan(lane: str, lanes: dict[str, object], source_sha: str = "") -> list[dict
 
 def read_pins(path: Path) -> dict[str, str]:
     pins: dict[str, str] = {}
-    for raw in path.read_text(encoding="utf-8").splitlines():
+    for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         line = raw.split("#", 1)[0].strip()
         if not line:
             continue
         requirement = Requirement(line)
         specifiers = list(requirement.specifier)
-        if len(specifiers) != 1 or specifiers[0].operator != "==":
-            raise LaneError(f"{path}: {line!r} is not an exact '==' pin")
-        pins[requirement.name.lower()] = specifiers[0].version
+        if (
+            len(specifiers) != 1
+            or specifiers[0].operator != "=="
+            or specifiers[0].version.endswith(".*")
+        ):
+            raise LaneError(f"{path}:{number}: {line!r} is not an exact '==' pin")
+        name = canonicalize_name(requirement.name)
+        if name in pins:
+            raise LaneError(f"{path}:{number}: {name!r} is pinned more than once")
+        pins[name] = specifiers[0].version
     if not pins:
         raise LaneError(f"{path} pins nothing")
     return pins

@@ -149,12 +149,35 @@ class TestPins:
             assert "pytest-benchmark" in pins, name
             assert "pytest" in pins, f"{name} pins pytest-benchmark but not pytest"
 
-    @pytest.mark.parametrize("line", ["pycubrid>=1.12", "pycubrid", "pycubrid==1.12.0,<2"])
+    @pytest.mark.parametrize(
+        "line", ["pycubrid>=1.12", "pycubrid", "pycubrid==1.12.0,<2", "foo==1.*"]
+    )
     def test_non_exact_pins_are_rejected(self, tmp_path: Path, line: str) -> None:
         path = tmp_path / "c.txt"
         path.write_text(line + "\n", encoding="utf-8")
 
-        with pytest.raises(python_lanes.LaneError, match="not an exact"):
+        with pytest.raises(python_lanes.LaneError, match=r"c\.txt:1: .*not an exact"):
+            python_lanes.read_pins(path)
+
+    @pytest.mark.parametrize("second", ["pycubrid==1.11.0", "PyCubrid==1.12.0"])
+    def test_repeated_pin_is_rejected_with_its_line(self, tmp_path: Path, second: str) -> None:
+        path = tmp_path / "c.txt"
+        path.write_text(f"pycubrid==1.12.0\n{second}\n", encoding="utf-8")
+
+        with pytest.raises(python_lanes.LaneError, match=r"c\.txt:2: .*more than once"):
+            python_lanes.read_pins(path)
+
+    def test_names_are_normalized(self, tmp_path: Path) -> None:
+        path = tmp_path / "c.txt"
+        path.write_text("sqlalchemy_cubrid==1.11.0\n", encoding="utf-8")
+
+        assert python_lanes.read_pins(path) == {"sqlalchemy-cubrid": "1.11.0"}
+
+    def test_same_package_in_three_spellings_is_a_repeat(self, tmp_path: Path) -> None:
+        path = tmp_path / "c.txt"
+        path.write_text("sqlalchemy_cubrid==1.11.0\nSQLAlchemy-Cubrid==1.11.0\n", encoding="utf-8")
+
+        with pytest.raises(python_lanes.LaneError, match="more than once"):
             python_lanes.read_pins(path)
 
 
