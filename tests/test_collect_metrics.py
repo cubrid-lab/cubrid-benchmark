@@ -5,6 +5,7 @@ from __future__ import annotations
 import errno
 import importlib
 import json
+import math
 import os
 import sys
 from pathlib import Path
@@ -51,6 +52,20 @@ class TestMemoryMetrics:
         assert "unit is unknown" in memory["child_peak_rss_unavailable"]
 
 
+def _reject_non_finite_constant(token: str) -> Any:
+    raise AssertionError(f"non-standard JSON constant: {token}")
+
+
+def _finite_float(token: str) -> float:
+    value = float(token)
+    assert math.isfinite(value), f"non-finite JSON number: {token}"
+    return value
+
+
+def _strict_json_loads(text: str) -> Any:
+    return json.loads(text, parse_constant=_reject_non_finite_constant, parse_float=_finite_float)
+
+
 def _run(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -80,7 +95,7 @@ def _run(
     rc = collect_metrics.main(
         ["--result-json", str(result_path), "--metrics-json", str(metrics_path), "--", "true"]
     )
-    return rc, json.loads(metrics_path.read_text(encoding="utf-8"))
+    return rc, _strict_json_loads(metrics_path.read_text(encoding="utf-8"))
 
 
 class TestWrapper:
@@ -118,6 +133,58 @@ class TestWrapper:
         assert rc == collect_metrics.EXIT_RESULT_MISSING
         assert payload["result_status"] == status
 
+    @pytest.mark.parametrize(
+        ("result", "non_finite"),
+        [
+            ('{"benchmarks": [{"stats": {"max": NaN}}]}', "NaN"),
+            ('{"benchmarks": [{"stats": {"max": Infinity}}]}', "Infinity"),
+            ('{"benchmarks": [{"stats": {"min": -Infinity}}]}', "-Infinity"),
+            ('{"benchmarks": [{"stats": {"max": 1e999}}]}', "1e999"),
+        ],
+    )
+    def test_non_finite_result_is_rejected_and_metrics_are_strict_json(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        result: str,
+        non_finite: str,
+    ) -> None:
+        rc, payload = _run(tmp_path, monkeypatch, before=0, after=900, returncode=0, result=result)
+
+        assert rc == collect_metrics.EXIT_RESULT_MISSING
+        assert payload["result_status"] == "invalid_json"
+        assert payload["result"] == {}
+        assert non_finite in payload["result_error"]
+
+    def test_child_failure_with_non_finite_result_keeps_its_exit_code(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        rc, payload = _run(
+            tmp_path,
+            monkeypatch,
+            before=0,
+            after=900,
+            returncode=5,
+            result='{"benchmarks": [{"stats": {"max": NaN}}]}',
+        )
+
+        assert rc == 5
+        assert payload["metrics"]["returncode"] == 5
+        assert payload["result_status"] == "invalid_json"
+        assert payload["result"] == {}
+
+    def test_finite_result_is_preserved(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        result = '{"benchmarks": [{"name": "select", "value": 12.5, "max": 1e308}]}'
+        rc, payload = _run(tmp_path, monkeypatch, before=0, after=900, returncode=0, result=result)
+
+        assert rc == 0
+        assert payload["result_status"] == "ok"
+        assert payload["result"] == {
+            "benchmarks": [{"name": "select", "value": 12.5, "max": 1e308}]
+        }
+
     def test_stale_result_from_an_earlier_run_is_not_accepted(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -145,6 +212,16 @@ class TestWrapper:
         assert rc == 0
         assert payload["metrics"]["memory"]["child_peak_rss_kb"] is None
         assert "unavailable" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_write_json_rejects_non_finite_values(tmp_path: Path, value: float) -> None:
+    metrics_path = tmp_path / "metrics.json"
+
+    with pytest.raises(ValueError):
+        collect_metrics._write_json(metrics_path, {"value": value})
+
+    assert not metrics_path.exists()
 
 
 @pytest.mark.parametrize("alias", ["same", "relative", "symlink"])

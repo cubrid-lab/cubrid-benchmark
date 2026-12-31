@@ -30,6 +30,7 @@ from compare_runs import (  # noqa: E402
     EXIT_NOT_COMPARABLE,
     _compare_runs,
     _load_run,
+    check_thresholds,
 )
 from pr_comment import _render_comment  # noqa: E402
 from regression_evidence import evaluate  # noqa: E402
@@ -88,6 +89,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fail-threshold", type=float, default=10.0)
     parser.add_argument("--github-output")
     args = parser.parse_args(argv)
+
+    problem = check_thresholds(args.alert_threshold, args.fail_threshold)
+    if problem:
+        sys.stderr.write(f"ERROR: {problem}\n")
+        return EXIT_ERROR
 
     try:
         report = decide(

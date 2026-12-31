@@ -1,0 +1,47 @@
+run_id: "2026-12-28_pycubrid-1.18.0-cubrid-11.4"
+date: "2026-12-28T06:52:52Z"
+label: "2026-12-28_pycubrid-1.18.0-cubrid-11.4"
+role: baseline
+arm: baseline
+compares_to: null
+comparable_group: "fixed-cubrid11.4-official-driver-comparison-1-9c95b3cc06a1"
+
+# Measured on this run's host; never copied from a baseline.
+comparison_identity:
+  host_class: "fixed:cloud-sandbox-vm"
+  cpu: "Intel(R) Xeon(R) Processor @ 2.30GHz"
+  cores: 4
+  os: "Ubuntu 24.04.5 LTS"
+  kernel: "6.18.44-fc-v5796"
+  docker: "29.10.2"
+  cubrid_image: "cubrid/cubrid:11.4"
+  cubrid_image_digest: "sha256:a8c8792f8092cb4ddf200cf0ab1bb6caac164194d9aec9d6ff2a828c3ec1b604"
+  cubrid_build: "11.4.7.1995"
+  python: "CPython 3.12.3"
+  scenario: "official-driver-comparison"
+  workload_revision: "1"
+  schema: "bench797_rows"
+  data_count: 10000
+  transaction_policy: "autocommit off, explicit commit per write"
+  measurement_protocol: "driver_baseline_bench.py, verified, drivers alternated"
+
+# Expected to differ between candidate and baseline; not part of the identity.
+software_under_test:
+  benchmark_source_sha: "d692ceac667905b4a5ca59fc537141886e963f6f"
+  benchmark_source_dirty: "false"
+  pycubrid: "1.18.0"
+  pycubrid_source_commit: "package index"
+  cubriddb_ref: "v11.3.0.51"
+  cubriddb_commit: "c63ab9c51353e5c80e02dd2c1a19d4640acb29f5"
+  cubriddb_cci_commit: "7d1eb8f40f04089b8218d08e36e2c24a2de11b24"
+  cubriddb_compiler: "cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0"
+  cubriddb_extension_sha256: "3e393605614172561c7a8e2a02036a96c9b4f5b3da6d5072c6430209dabbe7aa"
+
+measurement:
+  trials_per_driver: 5
+  prepared_batch: true
+
+artifacts:
+  raw_dir: raw/
+
+notes: "INVALID COMPARISON: CUBRIDdb was a Debug build without optimization, see README.md in this folder. Shared cloud virtual machine, not a dedicated benchmark host."

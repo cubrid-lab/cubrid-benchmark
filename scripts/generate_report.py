@@ -57,6 +57,7 @@ def _as_results(value: object, label: str) -> list[Mapping[str, object]]:
     if not isinstance(value, list) or not value:
         raise ValueError(f"{label}.results must be a non-empty array")
     results: list[Mapping[str, object]] = []
+    seen_names: set[str] = set()
     for index, item in enumerate(value):
         if not isinstance(item, Mapping):
             raise ValueError(f"{label}.results[{index}] must be an object")
@@ -74,6 +75,9 @@ def _as_results(value: object, label: str) -> list[Mapping[str, object]]:
             raise ValueError(f"{label}.results[{index}].value must be numeric")
         if not math.isfinite(float(metric_value)):
             raise ValueError(f"{label}.results[{index}].value must be finite")
+        if name in seen_names:
+            raise ValueError(f"{label}.results[{index}].name {name!r} is repeated")
+        seen_names.add(name)
         results.append(item)
     return results
 
@@ -247,18 +251,29 @@ def _source_lines(
     return lines
 
 
+_SECONDS_METRICS = frozenset({"mean", "min", "max", "stddev", "p95_latency", "p99_latency"})
+
+
+def _format_extra_float(value: float) -> str:
+    # Small timings (seconds) lose digits with four decimals: keep three significant digits.
+    if value != 0 and abs(value) < 0.01:
+        return f"{value:.3g}"
+    return _format_number(value)
+
+
 def _extra_rows(extra: Mapping[str, object]) -> list[tuple[str, str]]:
     rows: list[tuple[str, str]] = []
     for key in sorted(extra):
         value = extra[key]
         if isinstance(value, float):
-            rendered = _format_number(value)
+            rendered = _format_extra_float(value)
         else:
             if isinstance(value, (dict, list)):
                 rendered = json.dumps(value, ensure_ascii=False)
             else:
                 rendered = str(value)
-        rows.append((key, rendered))
+        label = f"{key} (s)" if key in _SECONDS_METRICS else key
+        rows.append((label, rendered))
     return rows
 
 

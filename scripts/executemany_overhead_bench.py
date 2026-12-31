@@ -822,6 +822,11 @@ def main() -> None:
         return
     if not a.output:
         ap.error("--output is required")
+    out_dir = os.path.dirname(os.path.abspath(a.output))
+    try:
+        os.makedirs(out_dir, exist_ok=True)
+    except OSError as e:
+        ap.error(f"cannot create output folder {out_dir}: {e}")
     stage = {
         "compare": stage_compare,
         "phases": stage_phases,
@@ -833,7 +838,6 @@ def main() -> None:
         "meta": {**environment(a), "stage": a.stage, "trial": a.trial, "args": vars(a)},
         "results": stage(a, c),
     }
-    os.makedirs(os.path.dirname(os.path.abspath(a.output)), exist_ok=True)
     with open(a.output, "w") as fh:
         json.dump(out, fh)
     log(f"wrote {a.output}")

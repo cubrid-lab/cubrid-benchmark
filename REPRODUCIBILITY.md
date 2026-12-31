@@ -126,8 +126,8 @@ A `comparable_group` string is only an assertion unless the run also records wha
 folder whose `run.yaml` holds:
 
 - `comparison_identity`: the fields that must be equal for a direct comparison. These are
-  `host_class` (the GitHub-hosted runner image and version, or `fixed:<name>` for a fixed benchmark
-  machine), `cpu`, `cores`, `os`, `kernel`, `docker`, `cubrid_image`, `cubrid_image_digest`,
+  `host_class` (the GitHub-hosted runner image and version, `fixed:<name>` for a fixed benchmark
+  machine, or `shared:<kind>:<run_id>` for a shared machine, which matches no other run), `cpu`, `cores`, `os`, `kernel`, `docker`, `cubrid_image`, `cubrid_image_digest`,
   `cubrid_build`, `python`, `scenario`, `workload_revision`, `schema`, `data_count`,
   `transaction_policy` and `measurement_protocol`
 - `software_under_test`: what a regression comparison is expected to change (driver and

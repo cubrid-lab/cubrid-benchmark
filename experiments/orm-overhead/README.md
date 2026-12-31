@@ -57,13 +57,19 @@ Per operation (`steps[]` in worker output):
 From repository root:
 
 ```bash
-# 1) Start databases
+# 1) Install the Python packages
+python -m pip install -r python/requirements.txt
+
+# 2) Start databases (creates benchdb)
 docker compose -f docker/compose.yml up -d
 
-# 2) Prepare an input JSON file for workers (example path)
+# 3) Wait until the CUBRID broker accepts connections
+python scripts/wait_for_cubrid.py
+
+# 4) Prepare an input JSON file for workers (see the minimal example below)
 # /tmp/orm_overhead_input.json
 
-# 3) Run all three variants
+# 5) Run all three variants
 python experiments/orm-overhead/workers/worker_raw_pycubrid.py /tmp/orm_overhead_input.json
 python experiments/orm-overhead/workers/worker_sqlalchemy_core.py /tmp/orm_overhead_input.json
 python experiments/orm-overhead/workers/worker_sqlalchemy_orm.py /tmp/orm_overhead_input.json
@@ -73,7 +79,7 @@ python experiments/orm-overhead/workers/worker_sqlalchemy_orm.py /tmp/orm_overhe
 
 ```json
 {
-  "dsn": "cubrid+pycubrid://dba@localhost:33000/testdb",
+  "dsn": "cubrid+pycubrid://dba@localhost:33000/benchdb",
   "steps": [],
   "concurrency": 1,
   "duration_s": 10,
@@ -103,7 +109,7 @@ python experiments/orm-overhead/workers/worker_sqlalchemy_orm.py /tmp/orm_overhe
 
 Run [`2026-04-21_post-native-ping`](runs/2026-04-21_post-native-ping/) re-measured the same WorkerInput against the current stack (pycubrid 1.3.2, sqlalchemy-cubrid 1.4.2, SQLAlchemy 2.0.49). Preliminary numbers show improved write performance, mild read regressions (>5% on `select_by_pk` and `select_full_scan` across all three workers), and a large SQLAlchemy Core `insert_batch` gain (+123%, most likely from `use_insertmanyvalues` being enabled in the dialect rather than from ping).
 
-> **This rerun is not a causal test of the native CHECK_CAS ping change.** The workers use a single long-lived connection without `pool_pre_ping`, so `Connection.ping()` is never called in the hot loop. The 03-28 → 04-21 delta also spans multiple stack changes (pycubrid 0.6.0 → 1.3.2, sqlalchemy-cubrid 0.7.1 → 1.4.2, SQLAlchemy 2.0.48 → 2.0.49) and is a single trial. Treat the deltas as an updated steady-state baseline only. Follow-up isolation runs (3–5 trials with bands; pycubrid 1.3.1 vs 1.3.2 raw-only; sqla 1.4.1 vs 1.4.2 with pycubrid pinned) are required before any per-change claim. Note also that worker `throughput_ops_s` is computed against the worker's total duration rather than a fixed measurement window, which slightly compresses per-step rates — this does not explain the read-only regression pattern, but is worth tracking.
+> **This rerun is not a causal test of the native CHECK_CAS ping change.** The workers use a single long-lived connection without `pool_pre_ping`, so `Connection.ping()` is never called in the hot loop. The 03-28 → 04-21 delta also spans multiple stack changes (pycubrid 0.6.0 → 1.3.2, sqlalchemy-cubrid 0.7.1 → 1.4.2, SQLAlchemy 2.0.48 → 2.0.49) and is a single trial. Treat the deltas as an updated steady-state baseline only. Follow-up isolation runs (3–5 trials with bands; pycubrid 1.3.1 vs 1.3.2 raw-only; sqla 1.4.1 vs 1.4.2 with pycubrid pinned) are required before any per-change claim. Note also that, in the runs recorded up to this point, worker `throughput_ops_s` was computed against the worker's total duration (all six operations with their warm-ups) rather than that operation's own measured window. This compressed every per-step rate by roughly the number of operations: in `2026-03-28_first-measurement` the raw pycubrid `select_by_pk` completed 8,803 operations in a 10-second window (about 880 per second) but is recorded as 121.6 per second, because it was divided by the 72.4-second total. Ratios between the workers are affected much less. The workers now divide each operation's count by its own measured window, so **new runs are not comparable in throughput with the runs recorded before this fix**; the recorded runs and the tables here are unchanged. This does not explain the read-only regression pattern, but is worth tracking.
 
 ## 2026-04-22 update
 
@@ -132,6 +138,12 @@ Run [`2026-04-22_native-ping-hotpath`](runs/2026-04-22_native-ping-hotpath/) is 
 The bootstrap 95% CIs are computed from 7 paired trial-level deltas, so the tight intervals reflect low repeatability variance on this host, not per-operation resampling. `ping_calls` is a worker-level counter that includes warmup/setup activity, so it will exceed measured per-step `ops`.
 
 Methodology caveat: this is intentionally a ping-heavy benchmark that models short-lived checkout/session-per-op workloads with `pool_pre_ping=True` — not a claim that all ORM workloads speed up by the same amount, and not evidence about steady-state workloads that reuse checked-out connections. Trial order was randomized but not counterbalanced (`select1` ran first in 6 of 7 trials), so residual order effects remain possible. The environment still reports **SQLAlchemy 2.0.48** locally, not 2.0.49, so the result should be interpreted as valid for the verified installed stack captured in `run.yaml`.
+
+To regenerate the derived artifacts of this run from its raw JSON outputs, run:
+
+```bash
+python3 scripts/aggregate_native_ping_hotpath.py
+```
 
 ## Results: 2026-03-28_first-measurement (Baseline)
 

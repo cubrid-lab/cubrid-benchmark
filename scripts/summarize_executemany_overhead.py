@@ -454,8 +454,13 @@ def memory_section(raw: str, out: list[str], summary: dict[str, Any]) -> None:
 
 
 def main() -> None:
+    if len(sys.argv) != 2:
+        print(__doc__.split("\n\n")[1].split("\n")[0], file=sys.stderr)
+        sys.exit(2)
     run = sys.argv[1]
     raw, derived = os.path.join(run, "raw"), os.path.join(run, "derived")
+    if not glob.glob(os.path.join(raw, "compare_*_t*.json")):
+        sys.exit(f"error: no compare_*_t*.json files in {raw}")
     os.makedirs(derived, exist_ok=True)
     out: list[str] = ["# pycubrid executemany overhead: derived summary\n"]
     summary: dict[str, Any] = {}

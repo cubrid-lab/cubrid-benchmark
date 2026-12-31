@@ -10,7 +10,7 @@ import platform
 import re
 import subprocess
 import sys
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -416,8 +416,15 @@ def _validate_with_jsonschema(payload: Mapping[str, object]) -> list[str]:
     )
     errors = sorted(validator.iter_errors(payload), key=lambda item: list(item.path))
     if errors:
-        return [error.message for error in errors]
+        return [f"{_format_error_path(error.absolute_path)}: {error.message}" for error in errors]
     return []
+
+
+def _format_error_path(path: Iterable[object]) -> str:
+    out = ""
+    for part in path:
+        out += f"[{part}]" if isinstance(part, int) else f".{part}" if out else str(part)
+    return out or "(top level)"
 
 
 def emit(args: argparse.Namespace) -> dict[str, object]:

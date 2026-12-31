@@ -1,7 +1,8 @@
 """CUBRID-only pytest fixtures used to record this experiment's runs.
 
-``python/conftest.py`` still opens a MySQL connection for every Python benchmark session
-(its retirement is tracked separately), so the runs here load only this plugin:
+Needed at commit ``457e9f6`` and other old revisions where ``python/conftest.py`` still
+opened a MySQL connection; current revisions can run ``make tier1-python`` or plain
+``pytest`` without this plugin:
 
     cd python && PYTHONPATH=../experiments/tier1-python-workload \
         pytest --noconftest -p cubrid_only_plugin bench_pycubrid.py --benchmark-json=<file>

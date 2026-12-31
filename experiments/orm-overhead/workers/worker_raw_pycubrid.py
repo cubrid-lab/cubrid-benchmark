@@ -280,6 +280,7 @@ def run_worker(input_obj: WorkerInput) -> dict[str, Any]:
     ]
 
     bench_start = time.perf_counter()
+    windows: dict[str, float] = {}  # measured window per operation, without its warm-up
     for name, fn in operations:
         if input_obj.warmup_s > 0:
             deadline = time.perf_counter() + input_obj.warmup_s
@@ -289,7 +290,8 @@ def run_worker(input_obj: WorkerInput) -> dict[str, Any]:
                 except Exception:
                     pass
 
-        deadline = time.perf_counter() + input_obj.duration_s
+        window_start = time.perf_counter()
+        deadline = window_start + input_obj.duration_s
         while time.perf_counter() < deadline:
             t0 = time.perf_counter_ns()
             sec = int(time.perf_counter() - bench_start)
@@ -298,6 +300,7 @@ def run_worker(input_obj: WorkerInput) -> dict[str, Any]:
                 collectors[name].record(time.perf_counter_ns() - t0, sec)
             except Exception:
                 collectors[name].record_error(sec)
+        windows[name] = time.perf_counter() - window_start
 
     actual_duration = time.perf_counter() - bench_start
 
@@ -318,7 +321,7 @@ def run_worker(input_obj: WorkerInput) -> dict[str, Any]:
 
     output_steps = [
         collectors[name].to_output(
-            actual_duration,
+            windows[name],
             sample_limit=sample_limit,
             rng=random.Random(42),
         )

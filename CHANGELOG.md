@@ -15,6 +15,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   `REPRODUCIBILITY.md` names a revision that has the code and shows how to remove an old MySQL
   container.
 
+### Fixed
+- The ORM overhead workers (`worker_raw_pycubrid.py`, `worker_sqlalchemy_core.py`,
+  `worker_sqlalchemy_orm.py`) now compute each operation's `throughput_ops_s` from that
+  operation's own measured window, not from the duration of the whole run. Recorded runs are
+  unchanged, and new runs are not comparable in throughput with runs recorded before this fix
+  (#152).
+
 ### Changed
 - Results from the full workflow run now name `pycubrid` or `sqlalchemy-cubrid` and `cubrid` instead
   of `mixed`. `emit_benchforge_v2.py` refuses `--database cubrid` when a benchmark in the file names
@@ -60,6 +67,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
     organization.
   - `tests/test_docs.py` checks links, documented `make` targets, organization URLs and the
     historical framing.
+- `experiments/pycubrid-release-baseline/README.md` has a correction: its records point to a CUBRIDdb
+  built with an unoptimized `Debug` CCI, so its CUBRIDdb numbers and the pycubrid / CUBRIDdb ratios
+  are not a comparison with a release build. The run folder is unchanged.
 
 ### Changed
 - The maintained Python workloads have explicit scenario contracts (`SCENARIOS` in each module,
@@ -114,6 +124,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   decision, not a claim about MySQL or PyMySQL performance.
 
 ### Fixed
+- `scripts/generate_manifest.py` now rejects two result files with the same `cell_id` also when
+  no `--expect-cell` is given: it exits 1, names the repeated IDs and writes no manifest.
+  Results without a `cell_id` still work (#139).
+- `scripts/normalize_results.py` now exits 2 with a short error and no output when the input
+  is not valid JSON, is not UTF-8, or its top level is not an object, from a file or from
+  stdin. It used to print a traceback and exit 1 (#136).
+- `scripts/collect_metrics.py` now rejects a benchmark result that contains a non-finite number
+  (a nested `NaN`, `Infinity`, `-Infinity` or an overflowing exponent such as `1e999`) with exit
+  status 2 and `result_status` `invalid_json` when the child exits 0, instead of treating it as
+  valid JSON. A child failure still returns its own exit code, finite results are unchanged, and
+  the metrics artifact is written as strict JSON with no non-finite numbers (#94).
 - Pin `pytest==9.1.1` in `python/constraints-current.txt` and
   `python/constraints-archival-1.0.0.txt`. The pinned lanes installed the newest pytest next to
   `pytest-benchmark==5.3.0`, and pytest 9.2.0 removed the private `Function._nodeid` that
@@ -239,8 +260,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   required measurement is missing. Optional full-suite tracks are reported instead of stopping
   the run. `inject_failure` checks this behaviour on demand. The scheduler state
   (`disabled_inactivity` since 2026-06-22) is recorded in `RUNBOOK.md`.
+- `scripts/generate_sweep_charts.py` draws into the folder of the run it reads. It always wrote into
+  the 2026-03-27 run, so charting another run replaced that run's committed figure. The title now
+  gives the version and iteration count of the run instead of those of the 2026-03-27 run.
+- `scripts/aggregate_native_ping_hotpath.py` regenerates the committed 2026-04-22 report exactly.
+
+### Removed
+- `scripts/generate_run_yaml.py` (#74). It wrote a `run.yaml` without a `comparison_identity`, so the
+  comparison tools could not use the run. Record a run with `scripts/run_provenance.py capture`.
 
 ### Added
+- On-demand comparison of pycubrid with the official CUBRIDdb driver.
+  `scripts/build_cubriddb.sh` builds CUBRIDdb from a pinned commit, and
+  `scripts/official_driver_comparison.py` checks the identity of both drivers, measures them in
+  alternating order and writes an immutable run folder. A missing or wrong driver, trial or case
+  ends as `not measured` with exit status 1, and so does a CUBRIDdb that is not an optimized release
+  build. The run of 2026-12-28 in `experiments/pycubrid-vs-cubriddb/` measured a debug build of
+  CUBRIDdb by mistake and is marked as not valid (#58).
 - `requirements-dev.txt` for the offline tests (PyYAML, jsonschema format checks),
   `scripts/wait_for_cubrid.py` and `tests/test_workflow_policy.py`.
 - The nightly comparison no longer copies the historical baseline's `comparable_group` into its

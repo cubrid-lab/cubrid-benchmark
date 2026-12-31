@@ -1,0 +1,8 @@
+{
+ "status": "not_measured",
+ "comparison": "pycubrid vs CUBRIDdb",
+ "problems": [
+  "the CCI build type of CUBRIDdb was not recorded, expected RelWithDebInfo",
+  "the CUBRIDdb build does not record its compiler flags"
+ ]
+}

@@ -295,6 +295,37 @@ class TestComparator:
         with pytest.raises(ValueError, match="Ambiguous operation name"):
             compare_runs._extract_pytest_results(payload)
 
+    def test_pytest_values_keep_full_precision(self) -> None:
+        payload = {"benchmarks": [{"name": "slow", "stats": {"ops": 0.00144}}]}
+
+        assert compare_runs._extract_pytest_results(payload)["slow"]["value"] == 0.00144
+
+    def test_slow_benchmark_change_is_not_hidden_by_rounding(self, tmp_path: Path) -> None:
+        def pytest_run(name: str, ops: float) -> Path:
+            run = _write_run(tmp_path / name, role=name, identity=_identity(), ops=OPS)
+            payload = {"benchmarks": [{"name": "slow", "stats": {"ops": ops}}]}
+            (run / "raw" / "results.json").write_text(json.dumps(payload), encoding="utf-8")
+            return run
+
+        report = _compare(pytest_run("baseline", 0.00144), pytest_run("candidate", 0.00135))
+
+        [operation] = report["operations"]
+        assert operation["percent_change"] == pytest.approx(-6.25, abs=0.01)
+        assert operation["status"] == "alert"
+
+    def test_tiny_throughput_on_both_sides_compares(self, tmp_path: Path) -> None:
+        def pytest_run(name: str) -> Path:
+            run = _write_run(tmp_path / name, role=name, identity=_identity(), ops=OPS)
+            payload = {"benchmarks": [{"name": "slow", "stats": {"ops": 0.00004}}]}
+            (run / "raw" / "results.json").write_text(json.dumps(payload), encoding="utf-8")
+            return run
+
+        report = _compare(pytest_run("baseline"), pytest_run("candidate"))
+
+        [operation] = report["operations"]
+        assert operation["percent_change"] == 0.0
+        assert operation["status"] == "neutral"
+
     @pytest.mark.parametrize(
         ("baseline_value", "candidate_value", "side"),
         [
@@ -685,6 +716,47 @@ class TestBaselineSelectionAndNightlyDecision:
         }
 
 
+class TestNightlyThresholds:
+    @pytest.mark.parametrize(
+        ("alert", "fail", "message"),
+        [
+            ("nan", "10", "--alert-threshold must be a finite"),
+            ("5", "nan", "--fail-threshold must be a finite"),
+            ("5", "inf", "--fail-threshold must be a finite"),
+            ("-1", "10", "non-negative"),
+            ("5", "-2", "non-negative"),
+            ("10", "5", "--fail-threshold must be greater"),
+        ],
+    )
+    def test_bad_thresholds_exit_2_before_reading_runs(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        alert: str,
+        fail: str,
+        message: str,
+    ) -> None:
+        out = tmp_path / "out"
+
+        rc = nightly_compare.main(
+            [
+                "--candidate-dir",
+                str(tmp_path / "missing-candidate"),
+                "--search",
+                str(tmp_path / "missing-search"),
+                "--output-dir",
+                str(out),
+                f"--alert-threshold={alert}",
+                f"--fail-threshold={fail}",
+            ]
+        )
+
+        err = capsys.readouterr().err
+        assert rc == 2
+        assert message in err
+        assert not out.exists()
+
+
 class TestNightlyMixedResults:
     def _mixed_payload(self) -> dict[str, object]:
         benchmarks = []
@@ -964,6 +1036,38 @@ class TestSerialization:
         )
 
         assert compare_runs._parse_run_yaml(path) == {"a": 'x "#1" y', "b": "plain", "c": "q # r"}
+
+    def test_hash_without_leading_space_is_part_of_an_unquoted_value(self, tmp_path: Path) -> None:
+        path = tmp_path / "run.yaml"
+        path.write_text(
+            "a: devbox#2-cubrid114\nb: devbox # note\nc: devbox\t# note\n",
+            encoding="utf-8",
+        )
+
+        assert compare_runs._parse_run_yaml(path) == {
+            "a": "devbox#2-cubrid114",
+            "b": "devbox",
+            "c": "devbox",
+        }
+
+    def test_doubled_single_quote_is_one_quote_character(self, tmp_path: Path) -> None:
+        path = tmp_path / "run.yaml"
+        path.write_text(
+            "a: 'don''t compare'\n"
+            "b: 'don''t' # comment\n"
+            "c: 'it''s # not a comment'\n"
+            'd: "closed" # comment\n'
+            "e: 'closed'# comment\n",
+            encoding="utf-8",
+        )
+
+        assert compare_runs._parse_run_yaml(path) == {
+            "a": "don't compare",
+            "b": "don't",
+            "c": "it's # not a comment",
+            "d": "closed",
+            "e": "closed",
+        }
 
 
 def _insert_after(text: str, anchor: str, extra: str) -> str:

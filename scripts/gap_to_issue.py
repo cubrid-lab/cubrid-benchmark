@@ -55,6 +55,11 @@ def _select_operations(
             f"min_replications must be at least {DEFAULT_MIN_TRIALS} independent trials, "
             f"got {min_replications}"
         )
+    if not isinstance(report, Mapping):
+        raise ValueError(
+            "Invalid regression-evidence report: expected a JSON object, "
+            f"got {type(report).__name__}"
+        )
     if report.get("schema") != SCHEMA:
         sys.stderr.write(
             "WARNING: not a regression-evidence report; run scripts/regression_evidence.py "

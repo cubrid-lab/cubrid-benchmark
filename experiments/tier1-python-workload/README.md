@@ -85,8 +85,11 @@ changed: it is a historical mirror whose active use is being retired separately.
 
 ## Reproduction
 
-`python/conftest.py` still opens a MySQL connection for every Python benchmark session, so these
-runs load only the CUBRID fixture in `cubrid_only_plugin.py`:
+At commit `457e9f6` and other old revisions, `python/conftest.py` still opened a MySQL
+connection for every Python benchmark session, so these recorded runs load only the CUBRID
+fixture in `cubrid_only_plugin.py`. Current revisions no longer need the plugin:
+`python/conftest.py` opens only a CUBRID connection, so `make tier1-python` or the plain
+`pytest` command works:
 
 ```bash
 git checkout 457e9f667a0d15fcf807c6882a6cf303a55e0525   # or the revision under test, clean

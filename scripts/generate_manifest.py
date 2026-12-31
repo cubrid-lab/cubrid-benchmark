@@ -41,7 +41,11 @@ def _iter_result_files(results_dir: Path, pattern: str = "*.json") -> Iterable[P
 
 
 def _read_result_file(result_file: Path) -> Mapping[str, object]:
-    raw_payload = cast(object, json.loads(result_file.read_text(encoding="utf-8")))
+    try:
+        raw_text = result_file.read_text(encoding="utf-8")
+        raw_payload = cast(object, json.loads(raw_text))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Invalid JSON in {result_file}: {exc}") from exc
     if not isinstance(raw_payload, Mapping):
         raise ValueError(f"Expected object payload in {result_file}")
     return cast(Mapping[str, object], raw_payload)
@@ -122,6 +126,11 @@ def build_manifest(
                 f"duplicated cells {duplicated or 'none'} (a failed, cancelled or skipped cell "
                 "has no result)"
             )
+    else:
+        explicit_ids = [entry["cell_id"] for entry in entries if entry.get("cell_id")]
+        duplicated = sorted({cell for cell in explicit_ids if explicit_ids.count(cell) > 1})
+        if duplicated:
+            raise ValueError(f"Manifest contains duplicated cell_id(s): {duplicated}")
 
     return {
         "schema_version": "1.0",

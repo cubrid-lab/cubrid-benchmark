@@ -158,6 +158,26 @@ class TestEmitBenchforgeV2:
 
         assert any("not a 'date-time'" in error for error in errors)
 
+    def test_validate_with_jsonschema_names_the_field(self) -> None:
+        pytest.importorskip("jsonschema")
+        payload = _benchforge_payload()
+        _metadata(payload)["benchmark_suite"] = ""
+        _first_result(payload)["driver"] = ""
+
+        errors = emit_benchforge_v2._validate_with_jsonschema(payload)
+
+        assert any(e.startswith("metadata.benchmark_suite: ") for e in errors)
+        assert any(e.startswith("results[0].driver: ") for e in errors)
+
+    def test_validate_with_jsonschema_names_top_level(self) -> None:
+        pytest.importorskip("jsonschema")
+        payload = _benchforge_payload()
+        del payload["metadata"]
+
+        errors = emit_benchforge_v2._validate_with_jsonschema(payload)
+
+        assert "(top level): 'metadata' is a required property" in errors
+
 
 class TestGenerateManifest:
     def test_build_manifest_valid_results(self, tmp_path: Path) -> None:
@@ -344,6 +364,30 @@ class TestGenerateReport:
         assert comparisons[0].status == "missing"
         assert comparisons[0].percent_change is None
 
+    def test_small_timing_metrics_keep_digits_and_show_seconds(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        current_path = tmp_path / "current.json"
+        output_dir = tmp_path / "out"
+        payload = _benchforge_payload()
+        payload["results"][0]["extra"] = {"mean": 0.00021, "min": 0.00019, "stddev": 0.00003}
+        _write_json(current_path, payload)
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            ["generate_report.py", "--input", str(current_path), "--output-dir", str(output_dir)],
+        )
+
+        assert generate_report.main() == 0
+
+        for name in ("report.md", "report.html"):
+            text = (output_dir / name).read_text(encoding="utf-8")
+            assert "stddev (s)" in text
+            assert "3e-05" in text
+            assert "0.00021" in text
+            assert "0.00019" in text
+        assert generate_report._format_number(0.00003) == "0"
+
     def test_comparable_group_mismatch_returns_error(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
@@ -374,3 +418,41 @@ class TestGenerateReport:
 
         assert exit_code == 1
         assert "baseline.comparable_group must match input.comparable_group" in captured.err
+
+    @pytest.mark.parametrize("role", ["input", "baseline"])
+    def test_repeated_result_name_returns_error_and_writes_no_report(
+        self,
+        role: str,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        current_path = tmp_path / "current.json"
+        baseline_path = tmp_path / "baseline.json"
+        output_dir = tmp_path / "out"
+        current_payload = _benchforge_payload()
+        baseline_payload = _benchforge_payload()
+        repeated = cast(dict[str, Any], current_payload if role == "input" else baseline_payload)
+        repeated["results"].append({**repeated["results"][0], "driver": "other", "value": 1.0})
+        _write_json(current_path, current_payload)
+        _write_json(baseline_path, baseline_payload)
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "generate_report.py",
+                "--input",
+                str(current_path),
+                "--output-dir",
+                str(output_dir),
+                "--baseline",
+                str(baseline_path),
+            ],
+        )
+
+        exit_code = generate_report.main()
+        captured = capsys.readouterr()
+
+        assert exit_code == 1
+        assert f"{role}.results[1].name 'op_a' is repeated" in captured.err
+        assert not output_dir.exists()
