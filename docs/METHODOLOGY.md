@@ -31,7 +31,7 @@ flowchart TD
 - Basic `INSERT` / `SELECT` / `UPDATE` / `DELETE` operations
 - Schema compatibility
 
-**Languages**: Python, TypeScript, Go
+**Languages**: Python, TypeScript, Go, Rust
 
 **Runtime**: ~30 seconds
 
@@ -42,15 +42,17 @@ the weekly `representative` lane, and in every manual full-suite run.
 
 **Purpose**: Measure real performance characteristics under controlled conditions.
 
-**What it tests**:
+**What it tests** (see [Python Workload Contracts](WORKLOADS.md) for the exact contracts):
 - Bulk `INSERT` throughput
 - Primary key `SELECT` latency
-- Range `SELECT` with filtering
-- `UPDATE` throughput
-- Mixed read/write workloads
-- Extended connection and concurrency workloads
+- Full scan `SELECT`
+- Indexed `UPDATE` throughput
+- Sequential `DELETE` throughput
+- Extended connection and concurrency workloads (Tier 1 extended in [WORKLOADS.md](WORKLOADS.md))
 
-**Languages**: Python, TypeScript, Go
+The mixed read/write scenario under `scenarios/` is not part of Tier 1.
+
+**Languages**: Python, TypeScript, Go, Rust
 
 **Runtime**: ~10-15 minutes
 
@@ -209,6 +211,7 @@ then missing, not UTF-8 or not valid JSON exits 2.
 | Python | pycubrid + sqlalchemy-cubrid | — (PyMySQL + SQLAlchemy: historical only, `make historical-python-mysql`) | pytest-benchmark |
 | TypeScript | cubrid-client | mysql2 | Custom timer |
 | Go | cubrid-go | go-sql-driver/mysql | `testing.B` |
+| Rust | cubrid-rs (`cubrid-client`, `cubrid-protocol`) | — | Criterion |
 
 ## Historical Cross-Database Observations (2026-03, not targets)
 
