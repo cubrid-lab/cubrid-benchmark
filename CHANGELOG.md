@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed
+- The ORM overhead workers (`worker_raw_pycubrid.py`, `worker_sqlalchemy_core.py`,
+  `worker_sqlalchemy_orm.py`) now compute each operation's `throughput_ops_s` from that
+  operation's own measured window, not from the duration of the whole run. Recorded runs are
+  unchanged, and new runs are not comparable in throughput with runs recorded before this fix
+  (#152).
+
 ### Changed
 - Use the current organization name everywhere: "CUBRID Lab" in prose and the license, and
   `cubrid-lab` in URLs (repository links, the Rust `cubrid-rs` git dependency at the same pinned
