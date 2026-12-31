@@ -18,6 +18,8 @@
 
 ## Reproduction
 
+See [REPRODUCIBILITY.md](../../REPRODUCIBILITY.md) for the rules on which runs are comparable.
+
 ```bash
 {commands}
 ```
