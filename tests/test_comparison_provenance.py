@@ -685,6 +685,47 @@ class TestBaselineSelectionAndNightlyDecision:
         }
 
 
+class TestNightlyThresholds:
+    @pytest.mark.parametrize(
+        ("alert", "fail", "message"),
+        [
+            ("nan", "10", "--alert-threshold must be a finite"),
+            ("5", "nan", "--fail-threshold must be a finite"),
+            ("5", "inf", "--fail-threshold must be a finite"),
+            ("-1", "10", "non-negative"),
+            ("5", "-2", "non-negative"),
+            ("10", "5", "--fail-threshold must be greater"),
+        ],
+    )
+    def test_bad_thresholds_exit_2_before_reading_runs(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        alert: str,
+        fail: str,
+        message: str,
+    ) -> None:
+        out = tmp_path / "out"
+
+        rc = nightly_compare.main(
+            [
+                "--candidate-dir",
+                str(tmp_path / "missing-candidate"),
+                "--search",
+                str(tmp_path / "missing-search"),
+                "--output-dir",
+                str(out),
+                f"--alert-threshold={alert}",
+                f"--fail-threshold={fail}",
+            ]
+        )
+
+        err = capsys.readouterr().err
+        assert rc == 2
+        assert message in err
+        assert not out.exists()
+
+
 class TestNightlyMixedResults:
     def _mixed_payload(self) -> dict[str, object]:
         benchmarks = []

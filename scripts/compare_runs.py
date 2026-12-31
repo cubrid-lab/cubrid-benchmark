@@ -792,24 +792,33 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main() -> int:
-    parser = build_parser()
-    args = parser.parse_args()
+def check_thresholds(alert_threshold: float, fail_threshold: float) -> str | None:
+    """Return an error message when the thresholds are unusable, else None.
 
+    Shared with scripts/nightly_compare.py so both entry points apply the same rule.
+    """
     for option, value in (
-        ("--alert-threshold", args.alert_threshold),
-        ("--fail-threshold", args.fail_threshold),
+        ("--alert-threshold", alert_threshold),
+        ("--fail-threshold", fail_threshold),
     ):
         # NaN passes both checks below (every comparison with it is false) and would classify
         # any slowdown as neutral; an infinite threshold would be written as non-standard JSON.
         if not math.isfinite(value):
-            sys.stderr.write(f"{option} must be a finite number of percent, got {value}\n")
-            return EXIT_ERROR
-    if args.alert_threshold < 0 or args.fail_threshold < 0:
-        sys.stderr.write("Thresholds must be non-negative\n")
-        return EXIT_ERROR
-    if args.fail_threshold < args.alert_threshold:
-        sys.stderr.write("--fail-threshold must be greater than or equal to --alert-threshold\n")
+            return f"{option} must be a finite number of percent, got {value}"
+    if alert_threshold < 0 or fail_threshold < 0:
+        return "Thresholds must be non-negative"
+    if fail_threshold < alert_threshold:
+        return "--fail-threshold must be greater than or equal to --alert-threshold"
+    return None
+
+
+def main() -> int:
+    parser = build_parser()
+    args = parser.parse_args()
+
+    problem = check_thresholds(args.alert_threshold, args.fail_threshold)
+    if problem:
+        sys.stderr.write(f"{problem}\n")
         return EXIT_ERROR
 
     try:
