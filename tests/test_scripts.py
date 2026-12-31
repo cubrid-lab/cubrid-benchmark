@@ -158,6 +158,26 @@ class TestEmitBenchforgeV2:
 
         assert any("not a 'date-time'" in error for error in errors)
 
+    def test_validate_with_jsonschema_names_the_field(self) -> None:
+        pytest.importorskip("jsonschema")
+        payload = _benchforge_payload()
+        _metadata(payload)["benchmark_suite"] = ""
+        _first_result(payload)["driver"] = ""
+
+        errors = emit_benchforge_v2._validate_with_jsonschema(payload)
+
+        assert any(e.startswith("metadata.benchmark_suite: ") for e in errors)
+        assert any(e.startswith("results[0].driver: ") for e in errors)
+
+    def test_validate_with_jsonschema_names_top_level(self) -> None:
+        pytest.importorskip("jsonschema")
+        payload = _benchforge_payload()
+        del payload["metadata"]
+
+        errors = emit_benchforge_v2._validate_with_jsonschema(payload)
+
+        assert "(top level): 'metadata' is a required property" in errors
+
 
 class TestGenerateManifest:
     def test_build_manifest_valid_results(self, tmp_path: Path) -> None:
