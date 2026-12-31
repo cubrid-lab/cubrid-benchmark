@@ -289,8 +289,9 @@ cd typescript && npm ci && npm run tier1
 ### Style
 - Python: Ruff, line length 100 (`pyproject.toml` targets py310 so the archival pycubrid 1.0.0
   lane still parses; maintained lanes run 3.11+)
-- Go: gofmt, Go 1.21+
-- TypeScript: ESLint + Prettier, Node.js 18+
+- Go: gofmt, Go 1.22 (`go/go.mod`)
+- TypeScript: TypeScript 20 / Node.js 20, type check only (`npx tsc --noEmit`); no ESLint or Prettier
+  (see the "Validation by language" table in `CONTRIBUTING.md`)
 
 ### Benchmark Naming Convention
 
@@ -311,8 +312,8 @@ Examples:
   "name": "insert_10k_sequential",
   "unit": "ops/sec",
   "value": 12345.67,
-  "range": "± 2.3%",
-  "extra": "language=python driver=pycubrid db=cubrid tier=1"
+  "range": "+/- 2.3%",
+  "extra": "language=python tier=1 framework=pytest-benchmark"
 }
 ```
 
