@@ -33,3 +33,36 @@ def test_legacy_results_without_cell_id_still_allowed(tmp_path: Path) -> None:
     _write_result(tmp_path / "b.json", driver_version="1.1.0")
     manifest = build_manifest(tmp_path)
     assert len(manifest["matrix"]) == 2
+
+
+def test_invalid_json_names_the_damaged_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from generate_manifest import main
+
+    _write_result(tmp_path / "good.json")
+    damaged = tmp_path / "damaged.json"
+    damaged.write_text("{not valid json", encoding="utf-8")
+
+    assert main(["--results-dir", str(tmp_path)]) == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 1 and lines[0].startswith("::error::")
+    assert str(damaged) in lines[0]
+    assert "Invalid JSON" in lines[0]
+    assert not (tmp_path / "manifest.json").exists()
+
+
+def test_invalid_utf8_names_the_damaged_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from generate_manifest import main
+
+    _write_result(tmp_path / "good.json")
+    damaged = tmp_path / "damaged.json"
+    damaged.write_bytes(b"\xff\xfe{")
+
+    assert main(["--results-dir", str(tmp_path)]) == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 1 and lines[0].startswith("::error::")
+    assert str(damaged) in lines[0]
+    assert not (tmp_path / "manifest.json").exists()

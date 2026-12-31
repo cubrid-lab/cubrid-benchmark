@@ -41,7 +41,11 @@ def _iter_result_files(results_dir: Path, pattern: str = "*.json") -> Iterable[P
 
 
 def _read_result_file(result_file: Path) -> Mapping[str, object]:
-    raw_payload = cast(object, json.loads(result_file.read_text(encoding="utf-8")))
+    try:
+        raw_text = result_file.read_text(encoding="utf-8")
+        raw_payload = cast(object, json.loads(raw_text))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Invalid JSON in {result_file}: {exc}") from exc
     if not isinstance(raw_payload, Mapping):
         raise ValueError(f"Expected object payload in {result_file}")
     return cast(Mapping[str, object], raw_payload)
