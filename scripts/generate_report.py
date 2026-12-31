@@ -57,6 +57,7 @@ def _as_results(value: object, label: str) -> list[Mapping[str, object]]:
     if not isinstance(value, list) or not value:
         raise ValueError(f"{label}.results must be a non-empty array")
     results: list[Mapping[str, object]] = []
+    seen_names: set[str] = set()
     for index, item in enumerate(value):
         if not isinstance(item, Mapping):
             raise ValueError(f"{label}.results[{index}] must be an object")
@@ -74,6 +75,9 @@ def _as_results(value: object, label: str) -> list[Mapping[str, object]]:
             raise ValueError(f"{label}.results[{index}].value must be numeric")
         if not math.isfinite(float(metric_value)):
             raise ValueError(f"{label}.results[{index}].value must be finite")
+        if name in seen_names:
+            raise ValueError(f"{label}.results[{index}].name {name!r} is repeated")
+        seen_names.add(name)
         results.append(item)
     return results
 
