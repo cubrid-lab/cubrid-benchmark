@@ -4,6 +4,10 @@
 > **Date**: 2026-03-16 (initial), 2026-03-27 (updated with driver comparison)
 > **Purpose**: Formal "before" reference for all future optimization work in the CUBRID ecosystem Performance Loop.
 
+> **Archived code.** The MySQL modules, schema, scenarios and Compose service used here were removed
+> from `main`. They are in revision [`e38a6cb`](https://github.com/cubrid-lab/cubrid-benchmark/tree/e38a6cb327f5f15a8bc309b7ecdff4e8ac546146);
+> see [Retired MySQL comparison](../../REPRODUCIBILITY.md#retired-mysql-comparison). The results below are unchanged.
+
 ## ⚠️ Important Updates Since Initial Baseline
 
 1. **fetchall bug fixed** ([pycubrid@bb687dc](https://github.com/cubrid-lab/pycubrid/commit/bb687dc)): pycubrid's `fetchall()` only returned the first CAS batch (~477 rows out of 10K). SELECT results below are affected. The ratios for INSERT/UPDATE/DELETE remain valid.

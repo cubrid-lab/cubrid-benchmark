@@ -147,6 +147,7 @@ def _status_icon(status: str) -> str:
         "alert": "⚠️",
         "fail": "❌",
         "missing": "➖",
+        "not_comparable": "➖",
     }.get(status, "➖")
 
 
@@ -157,6 +158,7 @@ def _status_label(status: str) -> str:
         "alert": "Alert regression",
         "fail": "Fail regression",
         "missing": "Unavailable",
+        "not_comparable": "Not comparable (other driver or database)",
     }.get(status, "Unavailable")
 
 
@@ -188,11 +190,20 @@ def _build_comparisons(
         baseline_value = _coerce_float(baseline.get("value")) if baseline is not None else None
         delta = None
         percent_change = None
-        if current_value is not None and baseline_value is not None:
+        # An older artifact can hold the same operation name for another driver or
+        # database, such as the "mixed" rows of runs that still included MySQL.
+        same_subject = (
+            current is None
+            or baseline is None
+            or all(current.get(key) == baseline.get(key) for key in ("driver", "database"))
+        )
+        if current_value is not None and baseline_value is not None and same_subject:
             delta = current_value - baseline_value
             if baseline_value != 0:
                 percent_change = (delta / baseline_value) * 100.0
         status = _status_for_change(percent_change) if current is not None else "missing"
+        if not same_subject:
+            status = "not_comparable"
         comparisons.append(
             OperationComparison(
                 name=name,
@@ -225,7 +236,9 @@ def _nested_mapping(payload: Mapping[str, object], *keys: str) -> Mapping[str, o
 
 
 def _comparison_summary(comparisons: Sequence[OperationComparison]) -> dict[str, int]:
-    counts = {"improved": 0, "neutral": 0, "alert": 0, "fail": 0, "missing": 0}
+    counts = dict.fromkeys(
+        ("improved", "neutral", "alert", "fail", "missing", "not_comparable"), 0
+    )
     for item in comparisons:
         counts[item.status] = counts.get(item.status, 0) + 1
     return counts
@@ -330,7 +343,8 @@ def _render_markdown(
         lines.append(
             "- Status counts: "
             f"{counts['improved']} improved, {counts['neutral']} neutral, "
-            f"{counts['alert']} alerts, {counts['fail']} fails, {counts['missing']} unavailable"
+            f"{counts['alert']} alerts, {counts['fail']} fails, {counts['missing']} unavailable, "
+            f"{counts['not_comparable']} not comparable"
         )
         lines.append("")
 
@@ -553,7 +567,8 @@ def _render_html(
                 "<li><strong>Status counts:</strong> "
                 f"{counts['improved']} improved, {counts['neutral']} neutral, "
                 f"{counts['alert']} alerts, "
-                f"{counts['fail']} fails, {counts['missing']} unavailable</li>",
+                f"{counts['fail']} fails, {counts['missing']} unavailable, "
+                f"{counts['not_comparable']} not comparable</li>",
                 "</ul></section>",
             ]
         )
@@ -598,6 +613,7 @@ def _render_html(
     .status-alert td:last-child {{ color: #9a6700; font-weight: 700; }}
     .status-fail td:last-child {{ color: #cf222e; font-weight: 700; }}
     .status-missing td:last-child {{ color: #57606a; font-weight: 700; }}
+    .status-not_comparable td:last-child {{ color: #57606a; font-weight: 700; }}
     .detail-card {{
       border: 1px solid #d0d7de;
       border-radius: 8px;

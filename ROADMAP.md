@@ -5,7 +5,7 @@
 > **Status:** the phases below are the March 2026 plan. The maintained scope is now same-server
 > regression measurement of the CUBRID Python stack; see `README.md` ("Current Experiments" and
 > "Measured Python Versions"). Cross-database items (Track A efficiency ratios against
-> PyMySQL, Track B CUBRID vs MySQL) are historical or separate research, not current targets.
+> PyMySQL, Track B CUBRID vs MySQL) are historical, not current targets.
 >
 > This roadmap reflects current priorities.
 
@@ -40,5 +40,5 @@ See [BENCHMARK_PLAN.md](BENCHMARK_PLAN.md) for the detailed two-track strategy.
 ## Compatibility
 
 - Maintained Python lanes: Python 3.11+ (archival lane 3.10), CUBRID 10.2–11.4 (see `python/lanes.json`)
-- Track B research: Node.js 20, Go 1.22, Rust 1.75; CUBRID 11.2 and MySQL 8.0 via `docker/compose.yml`
+- Track B research: Node.js 20, Go 1.22, Rust 1.75; CUBRID 11.2 via `docker/compose.yml`
 - Docker-based reproducible environment

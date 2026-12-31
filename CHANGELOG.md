@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Removed
+- Every path that could start, install or contact MySQL (#80): the `mysql:8.0` service in the full
+  workflow run and `docker/compose.yml`, the PyMySQL, `mysql2` and `go-sql-driver/mysql`
+  dependencies, the MySQL benchmark modules, schema and scenarios, `make historical-python-mysql`,
+  `apply_schema.py --with-mysql`, and the `canonical_*` schemas with `seed_canonical.py`, whose tables
+  no benchmark or scenario reads. Recorded results are unchanged, and
+  `REPRODUCIBILITY.md` names a revision that has the code and shows how to remove an old MySQL
+  container.
+
 ### Fixed
 - The ORM overhead workers (`worker_raw_pycubrid.py`, `worker_sqlalchemy_core.py`,
   `worker_sqlalchemy_orm.py`) now compute each operation's `throughput_ops_s` from that
@@ -14,6 +23,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   (#152).
 
 ### Changed
+- Results from the full workflow run now name `pycubrid` or `sqlalchemy-cubrid` and `cubrid` instead
+  of `mixed`. `emit_benchforge_v2.py` refuses `--database cubrid` when a benchmark in the file names
+  another database. `generate_report.py` shows no change for a row whose baseline has another driver
+  or database, such as an older `mixed` row.
+- `make tier0-go` runs its smoke test. The old filter, `TestTier0`, matched no test, so the target
+  passed without connecting.
+- `tests/test_cubrid_only_lanes.py` scans the files that a lane can run and fails on the drivers,
+  images, URLs and settings of other databases that it lists. The pull request checks now also run
+  for changes to `docker/`, `go/`, `rust/`, `scenarios/`, `schema/` and `typescript/`.
 - Use the current organization name everywhere: "CUBRID Lab" in prose and the license, and
   `cubrid-lab` in URLs (repository links, the Rust `cubrid-rs` git dependency at the same pinned
   rev, and the `benchforge_v2.json` schema `$id`). The Go benchmark module path is now

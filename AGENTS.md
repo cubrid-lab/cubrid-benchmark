@@ -64,9 +64,11 @@ that pycubrid beat CUBRIDdb everywhere.
 
 - **Maintained track**: Python 3.11+ (pinned releases in `python/constraints-current.txt`; cells in
   `python/lanes.json`), CUBRID 10.2–11.4, CUBRID only
-- **Historical and research**: cross-database CUBRID vs MySQL experiments (archived), and the
-  "Track B" research suites, run only by the manual `lane=full`: Go and TypeScript (CUBRID 11.2 +
-  MySQL 8.0 via `docker/compose.yml`) and Rust (CUBRID only)
+- **Historical and research**: cross-database CUBRID vs MySQL results (archived; the code that ran
+  MySQL was removed, see `REPRODUCIBILITY.md`), and the "Track B" Go, TypeScript and Rust research
+  suites on CUBRID 11.2 (`docker/compose.yml`), run only by the manual `lane=full`
+- **CUBRID only**: no maintained command, workflow job, scenario or dependency may start, import or
+  contact another database (`tests/test_cubrid_only_lanes.py`)
 - **License**: MIT
 
 ## Architecture
@@ -75,8 +77,8 @@ that pycubrid beat CUBRIDdb everywhere.
 flowchart TD
     ROOT["cubrid-benchmark/"]
 
-    DOCKER["docker/<br/>compose.yml<br/>legacy CUBRID 11.2 + MySQL 8.0 (Track B)"]
-    SCHEMA["schema/<br/>cubrid_init.sql, mysql_init.sql, seed.sql"]
+    DOCKER["docker/<br/>compose.yml<br/>CUBRID 11.2 (Track B)"]
+    SCHEMA["schema/<br/>cubrid_init.sql, seed.sql"]
     PY["python/<br/>conftest.py, bench_pycubrid.py, bench_pycubrid_extended.py,<br/>bench_sqlalchemy_cubrid.py, lanes.json, constraints-*.txt"]
     GO["go/ (Track B research)"]
     TS["typescript/ (Track B research)"]
@@ -110,11 +112,11 @@ flowchart TD
 
 | Module | Role |
 |--------|------|
-| `docker/compose.yml` | Legacy CUBRID 11.2 + MySQL 8.0 stack for the Track B suites and `make all` |
-| `schema/` | Create tables and seed deterministic data (`make seed` seeds CUBRID; `--with-mysql` also MySQL) |
-| `python/` | pytest-benchmark based benchmarks for pycubrid and sqlalchemy-cubrid on CUBRID; `bench_pymysql*.py` / `bench_sqlalchemy_mysql.py` are kept only for `make historical-python-mysql` |
-| `go/` | Track B research: `go test -bench` benchmarks for cubrid-go and go-sql-driver/mysql |
-| `typescript/` | Track B research: vitest/tinybench benchmarks for cubrid-client and mysql2 |
+| `docker/compose.yml` | CUBRID 11.2 stack for the Track B suites and `make all` |
+| `schema/` | Create tables and seed deterministic data (`make seed`) |
+| `python/` | pytest-benchmark based benchmarks for pycubrid and sqlalchemy-cubrid on CUBRID |
+| `go/` | Track B research: `go test -bench` benchmarks for cubrid-go |
+| `typescript/` | Track B research: vitest/tinybench benchmarks for cubrid-client |
 | `docs/WORKLOADS.md` | Contracts of every maintained Python workload |
 | `experiments/` | Self-contained experiment folders with metadata, raw data, and reports |
 | `scripts/normalize_results.py` | Parse pytest-benchmark JSON, Go benchstat, tinybench output → unified JSON |
@@ -286,7 +288,7 @@ make tier1-python-extended    # extended pycubrid workloads (docs/WORKLOADS.md)
 make tier2-python             # SQLAlchemy Core/ORM workloads (set CUBRID_ORM_DSN)
 make bench-verify             # two back-to-back Tier 1 runs and their drift
 pytest tests -q               # offline tests and workflow policy
-# Track B research (needs `make up`; Go/TypeScript also use MySQL 8.0, Rust is CUBRID-only)
+# Track B research (needs `make up`)
 make tier0-ts tier1-ts tier1-ts-extended tier0-go tier1-go tier1-go-extended tier0-rust tier1-rust
 make all                      # Python tiers plus the TypeScript and Go suites (not Rust)
 make clean                    # Stop the compose stack, remove volumes
@@ -299,7 +301,7 @@ make clean                    # Stop the compose stack, remove volumes
 cd python && pytest bench_pycubrid.py --benchmark-json=../results/python_tier1.json -v
 
 # Go (Track B)
-cd go && go test -v -bench 'Benchmark(Cubrid|Mysql)SelectByPK$' -benchtime 5x ./...
+cd go && go test -v -bench 'BenchmarkCubridSelectByPK$' -benchtime 5x ./...
 
 # TypeScript (Track B)
 cd typescript && npm ci && npm run tier1
@@ -401,7 +403,6 @@ general tier definitions.
 | Database | Host | Port | Database | User | Password |
 |----------|------|------|----------|------|----------|
 | CUBRID | localhost | 33000 | benchdb | dba | (empty) |
-| MySQL (Track B / historical only) | localhost | 3306 | benchdb | root | bench |
 
 ## Comparison Methodology
 

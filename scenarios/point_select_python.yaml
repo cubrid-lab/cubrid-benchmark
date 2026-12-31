@@ -1,6 +1,6 @@
-name: cubrid-vs-mysql-point-select-python
+name: cubrid-point-select-python
 description: >
-  Point SELECT benchmark — CUBRID (pycubrid) vs MySQL (PyMySQL).
+  Point SELECT benchmark — CUBRID with pycubrid.
   Uses bench_users table with pre-seeded 100 rows.
   Each operation is a single SELECT by primary key with random id.
 
@@ -30,9 +30,3 @@ targets:
     language: python
     driver: pycubrid
     dsn: "cubrid://dba:@localhost:33000/benchdb"
-
-  - name: pymysql
-    stack_id: python+pymysql
-    language: python
-    driver: pymysql
-    dsn: "mysql://root:bench@localhost:3306/benchdb"

@@ -1,9 +1,4 @@
-"""Apply schema/cubrid_init.sql and schema/seed.sql to CUBRID.
-
-``--with-mysql`` also applies schema/mysql_init.sql and seed.sql to MySQL. That is only for the
-historical cross-database reproduction (``make historical-python-mysql``) and needs PyMySQL
-from ``python/requirements-historical-mysql.txt``.
-"""
+"""Apply schema/cubrid_init.sql and schema/seed.sql to CUBRID."""
 
 from __future__ import annotations
 
@@ -55,42 +50,11 @@ def apply_cubrid() -> None:
         conn.close()
 
 
-def apply_mysql() -> None:
-    pymysql = importlib.import_module("pymysql")
-
-    conn = pymysql.connect(
-        host=_env("MYSQL_HOST", "localhost"),
-        port=int(_env("MYSQL_PORT", "3306")),
-        database=_env("MYSQL_DB", "benchdb"),
-        user=_env("MYSQL_USER", "root"),
-        password=_env("MYSQL_PASSWORD", "bench"),
-        autocommit=False,
-    )
-    cur = conn.cursor()
-    try:
-        _run_file(cur, SCHEMA_DIR / "mysql_init.sql")
-        _run_file(cur, SCHEMA_DIR / "seed.sql")
-        conn.commit()
-    finally:
-        cur.close()
-        conn.close()
-
-
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Apply the benchmark schema and seed data.")
-    parser.add_argument(
-        "--with-mysql",
-        action="store_true",
-        help="Also seed MySQL (historical cross-database reproduction only)",
-    )
-    args = parser.parse_args(argv)
-
+    # Without this, --help or a mistyped option would drop and recreate the tables.
+    argparse.ArgumentParser(description=__doc__).parse_args(argv)
     apply_cubrid()
-    if args.with_mysql:
-        apply_mysql()
-        print("Schema and seed applied to CUBRID and MySQL.")
-    else:
-        print("Schema and seed applied to CUBRID.")
+    print("Schema and seed applied to CUBRID.")
     return 0
 
 

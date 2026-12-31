@@ -47,36 +47,8 @@ def cubrid_conn() -> Generator[DBConnection, None, None]:
         conn.close()
 
 
-@pytest.fixture(scope="session")
-def mysql_conn() -> Generator[DBConnection, None, None]:
-    """Historical PyMySQL connection, created only when a historical MySQL module asks for it.
-
-    The maintained Python track is CUBRID-only. Only the archived MySQL modules
-    (``bench_tier0_mysql.py``, ``bench_pymysql*.py``) request this fixture; ``make
-    historical-python-mysql`` runs them once ``requirements-historical-mysql.txt`` is installed.
-    """
-    pymysql = importlib.import_module("pymysql")
-
-    conn = cast(
-        DBConnection,
-        pymysql.connect(
-            host=_env("MYSQL_HOST", "localhost"),
-            port=int(_env("MYSQL_PORT", "3306")),
-            database=_env("MYSQL_DB", "benchdb"),
-            user=_env("MYSQL_USER", "root"),
-            password=_env("MYSQL_PASSWORD", "bench"),
-            autocommit=False,
-        ),
-    )
-    try:
-        yield conn
-    finally:
-        conn.close()
-
-
 @pytest.fixture(scope="session", autouse=True)
 def session_temp_tables(cubrid_conn: DBConnection) -> Generator[None, None, None]:
-    # CUBRID only: a CUBRID benchmark session never opens, configures or alters MySQL.
     cubrid_cursor = cubrid_conn.cursor()
 
     cubrid_cursor.execute("DROP TABLE IF EXISTS bench_temp_session")

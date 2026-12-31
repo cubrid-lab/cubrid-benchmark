@@ -93,11 +93,11 @@ pytest tests -q
 
 ### Track B research suites (optional)
 
-They need the legacy CUBRID 11.2 + MySQL 8.0 stack:
+They use the CUBRID 11.2 Compose stack:
 
 ```bash
 make up            # docker compose -f docker/compose.yml up -d + readiness wait
-make seed          # CUBRID; add MySQL with: python3 scripts/apply_schema.py --with-mysql
+make seed
 make tier0-ts tier1-ts tier0-go tier1-go tier0-rust tier1-rust
 ```
 

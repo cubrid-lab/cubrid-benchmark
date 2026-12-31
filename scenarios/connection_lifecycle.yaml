@@ -1,4 +1,4 @@
-name: cubrid-vs-mysql-connection-lifecycle
+name: cubrid-connection-lifecycle
 description: >
   Connection lifecycle benchmark — measures SELECT 1 (ping) latency as a proxy
   for connection health and minimal query round-trip time.
@@ -29,12 +29,6 @@ targets:
     driver: pycubrid
     dsn: "cubrid://dba:@localhost:33000/benchdb"
 
-  - name: pymysql
-    stack_id: python+pymysql
-    language: python
-    driver: pymysql
-    dsn: "mysql://root:bench@localhost:3306/benchdb"
-
   # --- Go ---
   - name: go-cubrid
     stack_id: go+cubrid-go
@@ -44,27 +38,11 @@ targets:
     worker_config:
       command: ["./bin/benchflow_worker_go"]
 
-  - name: go-mysql
-    stack_id: go+mysql
-    language: go
-    driver: go-sql-driver/mysql
-    dsn: "mysql://root:bench@localhost:3306/benchdb"
-    worker_config:
-      command: ["./bin/benchflow_worker_go"]
-
   # --- TypeScript ---
   - name: ts-cubrid
     stack_id: ts+cubrid-client
     language: typescript
     driver: cubrid-client
     dsn: "cubrid://dba:@localhost:33000/benchdb"
-    worker_config:
-      command: ["./typescript/node_modules/.bin/tsx", "./typescript/benchflow_worker.ts"]
-
-  - name: ts-mysql
-    stack_id: ts+mysql2
-    language: typescript
-    driver: mysql2
-    dsn: "mysql://root:bench@localhost:3306/benchdb"
     worker_config:
       command: ["./typescript/node_modules/.bin/tsx", "./typescript/benchflow_worker.ts"]

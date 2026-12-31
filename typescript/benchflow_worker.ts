@@ -5,7 +5,7 @@
  * the first CLI argument, runs the benchmark, and writes a WorkerOutput
  * JSON to stdout.
  *
- * Supports CUBRID (cubrid-client) and MySQL (mysql2).
+ * Supports CUBRID (cubrid-client). Any other DSN scheme is refused.
  *
  * Usage:
  *   npx tsx benchflow_worker.ts /tmp/benchflow_xyz.json
@@ -16,7 +16,6 @@ import { performance } from "node:perf_hooks"
 import { createClient, type CubridClient } from "cubrid-client"
 
 type QueryParam = string | number | boolean | bigint | Date | Buffer | null
-import mysql from "mysql2/promise"
 
 // ---------------------------------------------------------------------------
 // Types (mirrors benchflow.workers.external.protocol)
@@ -84,7 +83,6 @@ interface WorkerOutput {
 // ---------------------------------------------------------------------------
 
 interface ParsedDSN {
-  driver: "cubrid" | "mysql"
   host: string
   port: number
   database: string
@@ -94,13 +92,14 @@ interface ParsedDSN {
 
 function parseDSN(dsn: string): ParsedDSN {
   const url = new URL(dsn)
-  const driver = url.protocol.replace(":", "") as "cubrid" | "mysql"
+  if (url.protocol !== "cubrid:") {
+    throw new Error(`unsupported DSN scheme: ${url.protocol}`)
+  }
   return {
-    driver,
     host: url.hostname || "localhost",
-    port: parseInt(url.port || (driver === "cubrid" ? "33000" : "3306"), 10),
+    port: parseInt(url.port || "33000", 10),
     database: url.pathname.replace("/", ""),
-    user: url.username || (driver === "cubrid" ? "dba" : "root"),
+    user: url.username || "dba",
     password: url.password || "",
   }
 }
@@ -117,53 +116,27 @@ interface DBConn {
 }
 
 async function openConnection(parsed: ParsedDSN): Promise<DBConn> {
-  if (parsed.driver === "cubrid") {
-    const client: CubridClient = createClient({
-      host: parsed.host,
-      port: parsed.port,
-      database: parsed.database,
-      user: parsed.user,
-      password: parsed.password,
-    })
-    return {
-      async query(sql: string, params?: unknown[]) {
-        return client.query(sql, (params ?? []) as QueryParam[])
-      },
-      async execute(sql: string) {
-        await client.query(sql)
-      },
-      async close() {
-        await client.close()
-      },
-      async getVersion() {
-        const rows = await client.query("SELECT version()")
-        return (rows?.[0]?.["version()"] as string) ?? "unknown"
-      },
-    }
-  } else {
-    const conn = await mysql.createConnection({
-      host: parsed.host,
-      port: parsed.port,
-      database: parsed.database,
-      user: parsed.user,
-      password: parsed.password,
-    })
-    return {
-      async query(sql: string, params?: unknown[]) {
-        const [rows] = await conn.query(sql, params ?? [])
-        return rows as unknown[]
-      },
-      async execute(sql: string) {
-        await conn.query(sql)
-      },
-      async close() {
-        await conn.end()
-      },
-      async getVersion() {
-        const [rows] = await conn.query("SELECT version() as v")
-        return (rows as Array<{ v: string }>)?.[0]?.v ?? "unknown"
-      },
-    }
+  const client: CubridClient = createClient({
+    host: parsed.host,
+    port: parsed.port,
+    database: parsed.database,
+    user: parsed.user,
+    password: parsed.password,
+  })
+  return {
+    async query(sql: string, params?: unknown[]) {
+      return client.query(sql, (params ?? []) as QueryParam[])
+    },
+    async execute(sql: string) {
+      await client.query(sql)
+    },
+    async close() {
+      await client.close()
+    },
+    async getVersion() {
+      const rows = await client.query("SELECT version()")
+      return (rows?.[0]?.["version()"] as string) ?? "unknown"
+    },
   }
 }
 

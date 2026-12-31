@@ -21,7 +21,6 @@ reviewable, and suitable for filing against driver or ORM repositories.
 2. Confirm the host belongs to the same `comparable_group` as the baseline you want to compare.
 3. Use the repository-standard DB stack from `docker/compose.yml`:
    - CUBRID `11.2` on port `33000`
-   - MySQL `8.0` on port `3306`
 4. Keep the machine on AC power.
 5. Stop editors, browsers, package managers, and unrelated containers that can perturb CPU or I/O.
 6. Apply schema and deterministic seed before collecting reportable measurements.
@@ -35,7 +34,7 @@ make seed
 
 ## Tier 0 Procedure
 
-Purpose: validate that both DBs and all language harnesses are healthy before collecting
+Purpose: validate that CUBRID and all language harnesses are healthy before collecting
 performance evidence.
 
 Run:
@@ -48,7 +47,7 @@ make tier0-go
 
 Acceptance criteria:
 
-- Both databases accept connections
+- CUBRID accepts connections
 - CRUD smoke tests pass in Python, TypeScript, and Go
 - No container restarts or health-check flaps occur during the gate
 
@@ -136,7 +135,7 @@ artifact). No lane opens GitHub issues.
 | `plan` → `pinned` → `pinned-manifest`, lane `representative` | weekly (`0 4 * * 0`) or `workflow_dispatch` with `lane=representative` | one cell (Python 3.12 × CUBRID 11.4): pinned install and version check, Tier 0 smoke, pycubrid Tier 1 measurement, provenance capture, report-only baseline comparison, `cell.json`, required-result check, then a manifest that fails on a missing cell | 40 min per cell |
 | same jobs, lane `release` | `workflow_dispatch` with `lane=release` only | the same per cell, for Python 3.11 and 3.14 × CUBRID 10.2 and 11.4 | 40 min per cell |
 | same jobs, lane `archival` | `workflow_dispatch` with `lane=archival` only | the legacy pycubrid 1.0.0 cells (Python 3.10-3.12 × CUBRID 11.2), not current support evidence | 40 min per cell |
-| `full-suite` | `workflow_dispatch` with `lane=full` only | the legacy cross-language suite (CUBRID 11.2 + MySQL 8.0) | 120 min |
+| `full-suite` | `workflow_dispatch` with `lane=full` only | the cross-language suite on CUBRID 11.2 | 120 min |
 
 Docs-only changes trigger nothing. Benchmark throughput is never a pull request gate. The
 full cross-language suite and the `release`/`archival` lanes never run on a schedule. The cells
@@ -220,7 +219,7 @@ gh workflow run bench.yml -f lane=full                      # legacy cross-langu
 
 Pin and record these versions for every reportable run:
 
-- DB images: `cubrid/cubrid:11.2`, `mysql:8.0`
+- DB image: `cubrid/cubrid:11.2`
 - Docker / Docker Compose version
 - Python / Go / Node.js runtime versions
 - Driver and ORM versions under test

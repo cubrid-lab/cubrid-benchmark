@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	_ "github.com/cubrid-lab/cubrid-go"
-	_ "github.com/go-sql-driver/mysql"
 )
 
 func envOrDefault(key string, defaultValue string) string {
@@ -24,13 +23,6 @@ func getCubridDSN() string {
 	return fmt.Sprintf("cubrid://dba:@%s:%s/%s", host, port, database)
 }
 
-func getMysqlDSN() string {
-	host := envOrDefault("MYSQL_HOST", "localhost")
-	port := envOrDefault("MYSQL_PORT", "3306")
-	database := envOrDefault("MYSQL_DB", "benchdb")
-	return fmt.Sprintf("root:bench@tcp(%s:%s)/%s", host, port, database)
-}
-
 func openCubrid(t testing.TB) *sql.DB {
 	t.Helper()
 	db, err := sql.Open("cubrid", getCubridDSN())
@@ -40,19 +32,6 @@ func openCubrid(t testing.TB) *sql.DB {
 	if err = db.Ping(); err != nil {
 		db.Close()
 		t.Fatalf("ping cubrid: %v", err)
-	}
-	return db
-}
-
-func openMysql(t testing.TB) *sql.DB {
-	t.Helper()
-	db, err := sql.Open("mysql", getMysqlDSN())
-	if err != nil {
-		t.Fatalf("open mysql: %v", err)
-	}
-	if err = db.Ping(); err != nil {
-		db.Close()
-		t.Fatalf("ping mysql: %v", err)
 	}
 	return db
 }
