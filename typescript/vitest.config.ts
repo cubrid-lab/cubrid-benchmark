@@ -10,7 +10,6 @@ export default defineConfig({
         singleFork: true
       }
     },
-    teardownTimeout: 10000,
-    forceExit: true
+    teardownTimeout: 10000
   }
 })
