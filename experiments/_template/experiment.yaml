@@ -13,5 +13,5 @@ protocol:
   iterations: 5
   metrics: [throughput, p50_ms, p95_ms, p99_ms]
 repro:
-  setup: "docker compose up -d"
+  setup: "docker compose -f docker/compose.yml up -d cubrid"
   run: "command to run"
