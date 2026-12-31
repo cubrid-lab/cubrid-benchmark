@@ -333,6 +333,18 @@ def _extract_pytest_results(payload: Mapping[str, object]) -> dict[str, dict[str
     return operations
 
 
+def _load_json_no_duplicates(path: Path) -> object:
+    def _reject_duplicates(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        obj: dict[str, object] = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError(f"{path}: duplicate JSON key {key!r}")
+            obj[key] = value
+        return obj
+
+    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_reject_duplicates)
+
+
 def _load_operations(path: Path) -> dict[str, dict[str, object]]:
     """Read every operation of one result file, or fail: a skipped entry is missing evidence.
 
@@ -340,7 +352,7 @@ def _load_operations(path: Path) -> dict[str, dict[str, object]]:
     is normalized results, an object with ``results`` is the custom format, and an object with
     ``benchmarks`` (and no ``results``) is pytest-benchmark output.
     """
-    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload = _load_json_no_duplicates(path)
     try:
         if isinstance(payload, list):
             operations = _normalize_named_results(payload)
