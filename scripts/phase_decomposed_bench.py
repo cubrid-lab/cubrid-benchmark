@@ -290,6 +290,14 @@ def main() -> None:
     parser.add_argument("--output", type=str, default="phase_decomposed.json")
     parser.add_argument("--driver-commit", default="", help="source commit of the driver build")
     args = parser.parse_args()
+    if args.iterations <= 0:
+        parser.error("--iterations must be greater than 0")
+    if args.warmup < 0:
+        parser.error("--warmup must be 0 or greater")
+    if args.row_count <= 0:
+        parser.error("--row-count must be greater than 0")
+    output_path = Path(args.output)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
 
     print(f"Phase-decomposed benchmark: {args.iterations} iterations, "
           f"{args.warmup} warmup, {args.row_count} rows")
@@ -346,7 +354,6 @@ def main() -> None:
         },
     }
 
-    output_path = Path(args.output)
     output_path.write_text(json.dumps(results, indent=2) + "\n")
     print(f"\nResults written to {output_path}")
 
