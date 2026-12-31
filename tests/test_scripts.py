@@ -357,6 +357,30 @@ class TestGenerateReport:
         assert comparisons[0].status == "missing"
         assert comparisons[0].percent_change is None
 
+    def test_small_timing_metrics_keep_digits_and_show_seconds(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        current_path = tmp_path / "current.json"
+        output_dir = tmp_path / "out"
+        payload = _benchforge_payload()
+        payload["results"][0]["extra"] = {"mean": 0.00021, "min": 0.00019, "stddev": 0.00003}
+        _write_json(current_path, payload)
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            ["generate_report.py", "--input", str(current_path), "--output-dir", str(output_dir)],
+        )
+
+        assert generate_report.main() == 0
+
+        for name in ("report.md", "report.html"):
+            text = (output_dir / name).read_text(encoding="utf-8")
+            assert "stddev (s)" in text
+            assert "3e-05" in text
+            assert "0.00021" in text
+            assert "0.00019" in text
+        assert generate_report._format_number(0.00003) == "0"
+
     def test_comparable_group_mismatch_returns_error(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:

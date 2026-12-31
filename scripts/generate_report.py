@@ -240,18 +240,29 @@ def _source_lines(
     return lines
 
 
+_SECONDS_METRICS = frozenset({"mean", "min", "max", "stddev", "p95_latency", "p99_latency"})
+
+
+def _format_extra_float(value: float) -> str:
+    # Small timings (seconds) lose digits with four decimals: keep three significant digits.
+    if value != 0 and abs(value) < 0.01:
+        return f"{value:.3g}"
+    return _format_number(value)
+
+
 def _extra_rows(extra: Mapping[str, object]) -> list[tuple[str, str]]:
     rows: list[tuple[str, str]] = []
     for key in sorted(extra):
         value = extra[key]
         if isinstance(value, float):
-            rendered = _format_number(value)
+            rendered = _format_extra_float(value)
         else:
             if isinstance(value, (dict, list)):
                 rendered = json.dumps(value, ensure_ascii=False)
             else:
                 rendered = str(value)
-        rows.append((key, rendered))
+        label = f"{key} (s)" if key in _SECONDS_METRICS else key
+        rows.append((label, rendered))
     return rows
 
 
