@@ -307,6 +307,25 @@ cd go && go test -v -bench 'BenchmarkCubridSelectByPK$' -benchtime 5x ./...
 cd typescript && npm ci && npm run tier1
 ```
 
+## Try it on a real CUBRID
+
+Before you change a workload, its SQL or how rows are verified, reproduce the current behavior on a real server. Run the same thing again after the change.
+
+```bash
+make try                             # start CUBRID in Docker and wait for it
+make csql SQL="SELECT VERSION()"     # run one statement; without SQL it opens the shell
+make docker-down                     # stop it and keep the data
+```
+
+Reproduce with the smallest affected workload, and use `make csql` to look at the data. This server is for checking behavior, not for published measurements; those follow [REPRODUCIBILITY.md](REPRODUCIBILITY.md).
+
+- If a command fails, for example because port 33000 is taken, stop and report it. Do not test another server instead.
+- Start both runs from the same data: use tables of your own, and recreate them in between.
+- Show the person you work with the command, the CUBRID version and both results, and suggest that they run it themselves.
+- If Docker is not available, say that this was not run. Offline tests do not replace it.
+- Changes to documentation only do not need it.
+- Do not delete the container or its volumes unless the person asks: they may hold the person's data.
+
 ## Code Conventions
 
 ### Style

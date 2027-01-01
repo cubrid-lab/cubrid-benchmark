@@ -41,6 +41,20 @@ credits. Where the release-note style permits it, use separate
 `reported by @handle` wording when useful. Never fabricate reporter
 identity or dilute project release-note provenance requirements.
 
+## Run CUBRID locally
+
+You need Docker with Compose v2 and `make`.
+
+```bash
+make try                             # start CUBRID, wait for it and run a first query
+make csql                            # open CUBRID's SQL shell; ;exit leaves it
+make csql SQL="SELECT VERSION()"     # run one statement
+make docker-down                     # stop it and keep the data
+```
+
+If port 33000 is taken, add `CUBRID_TEST_PORT=33522`, or any free port, to each command.
+The database is `benchdb`, the user is `dba` and the password is empty.
+
 ## Development Setup
 
 ### Prerequisites
