@@ -7,6 +7,8 @@
 > The Track B comparison with MySQL is retired too, and its code was removed in #80; the
 > Go, TypeScript and Rust suites stay as optional CUBRID-only research. The rest of this
 > plan is kept unchanged as the March 2026 record.
+> The SeaORM worker and adapter entries below are retired as of 2027-01-01;
+> they are historical plans, not implementation tasks. No Diesel benchmark is implied.
 >
 > **Created**: 2026-03-22
 >

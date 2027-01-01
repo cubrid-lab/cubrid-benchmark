@@ -6,6 +6,8 @@
 > regression measurement of the CUBRID Python stack; see `README.md` ("Current Experiments" and
 > "Measured Python Versions"). Cross-database items (Track A efficiency ratios against
 > PyMySQL, Track B CUBRID vs MySQL) are historical, not current targets.
+> The SeaORM benchmark lane was retired on 2027-01-01; the archived plan does
+> not create a new Diesel benchmark commitment.
 >
 > This roadmap reflects current priorities.
 
