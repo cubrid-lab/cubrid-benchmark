@@ -355,7 +355,7 @@ Show a draft instead of filing when the person has not said yes, when you could 
 Someone other than the finder should do this: another person, or an agent in a new session.
 
 1. **Use only what the issue says.** Run its reproduction on fresh tables. If you need a step that is not written there, note it.
-2. **Find where it goes wrong.** Run the same SQL with the driver alone and with `make csql`. The first place where the result is wrong shows whether the cause is the workload, the driver or the server.
+2. **Find where it goes wrong.** Read the SQL that the workload sends. If it does not match the intended operation, the cause is the workload. If it does, run it with the driver alone and with `make csql`. If those results are right, look at how the workload checks them. First check that the script and `make csql` use the same server and database: `make csql` ignores settings such as `CUBRID_PORT`.
 3. **Check what is expected.** Compare with this repository's documentation and with a supported CUBRID version. A documented limit is not a bug.
 4. **Give one result:** reproduced, not reproduced, or not enough information, with the evidence below. Comment on the issue only if the person agreed. For an existing `good first issue`, give the result to the person instead.
 
