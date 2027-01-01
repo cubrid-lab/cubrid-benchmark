@@ -272,6 +272,10 @@ runs/
 
 ### Prerequisites (maintained CUBRID-only track)
 
+This container is for measurements. To only check how CUBRID behaves, use `make try`
+(see "Try it on a real CUBRID" below). Both use port 33000, so stop one before you start the other:
+`docker stop cubrid-bench-114` and later `docker start cubrid-bench-114`, or `make docker-down`.
+
 ```bash
 docker run -d --name cubrid-bench-114 -e CUBRID_DB=benchdb -p 33000:33000 cubrid/cubrid:11.4
 uv venv -p 3.12 .venv && . .venv/bin/activate && uv pip install -r requirements-dev.txt
