@@ -124,6 +124,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   decision, not a claim about MySQL or PyMySQL performance.
 
 ### Fixed
+- Reject duplicate JSON keys in result files passed to `scripts/compare_runs.py` (#149).
 - `scripts/generate_manifest.py` now rejects two result files with the same `cell_id` also when
   no `--expect-cell` is given: it exits 1, names the repeated IDs and writes no manifest.
   Results without a `cell_id` still work (#139).

@@ -266,6 +266,54 @@ class TestComparator:
         with pytest.raises(ValueError, match="Ambiguous operation name 'insert'"):
             compare_runs._load_run(run)
 
+    @pytest.mark.parametrize("bad_side", ["baseline", "candidate"])
+    @pytest.mark.parametrize(
+        ("raw_json", "dup_key"),
+        [
+            ('{"results":{"insert":{"ops_per_sec":75},"insert":{"ops_per_sec":100}}}', "insert"),
+            (
+                '{"results":{"insert":{"ops_per_sec":75,"ops_per_sec":100}}}',
+                "ops_per_sec",
+            ),
+        ],
+    )
+    def test_duplicate_json_keys_in_results_are_rejected(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        bad_side: str,
+        raw_json: str,
+        dup_key: str,
+    ) -> None:
+        baseline = _write_run(
+            tmp_path / "b", role="baseline", identity=_identity(), ops={"insert": 100.0}
+        )
+        candidate = _write_run(
+            tmp_path / "c", role="candidate", identity=_identity(), ops={"insert": 100.0}
+        )
+        bad_run = baseline if bad_side == "baseline" else candidate
+        bad_path = bad_run / "raw" / "results.json"
+        bad_path.write_text(raw_json, encoding="utf-8")
+        out_path = tmp_path / "report.json"
+        argv = [
+            "compare_runs.py",
+            "--baseline-dir",
+            str(baseline),
+            "--candidate-dir",
+            str(candidate),
+            "--output",
+            str(out_path),
+        ]
+        monkeypatch.setattr(sys, "argv", argv)
+
+        assert compare_runs.main() == compare_runs.EXIT_ERROR
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert str(bad_path) in captured.err
+        assert dup_key in captured.err
+        assert not out_path.exists()
+
     @pytest.mark.parametrize("unit", ["ms", None])
     def test_unsupported_or_missing_unit_is_not_comparable(
         self, tmp_path: Path, unit: str | None
