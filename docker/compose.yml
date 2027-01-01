@@ -1,12 +1,14 @@
 services:
   cubrid:
-    image: cubrid/cubrid:11.2
+    image: cubrid/cubrid:${CUBRID_VERSION:-11.2}
     container_name: cubrid-bench-cubrid
     shm_size: 256m
     environment:
       CUBRID_DB: benchdb
+      # A fixed host name, so a recreated container can open the same database.
+      CUBRID_DB_HOST: localhost
     ports:
-      - "33000:33000"
+      - "127.0.0.1:${CUBRID_TEST_PORT:-33000}:33000"
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/33000'"]
       interval: 10s

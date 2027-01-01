@@ -1,4 +1,4 @@
-.PHONY: up down clean seed compare report gap-issues tier0 tier0-ts tier0-go tier0-rust tier1-python tier1-python-extended tier2-python tier1-ts tier1-ts-extended tier1-go tier1-go-extended tier1-rust bench-verify all
+.PHONY: up try csql docker-down down clean seed compare report gap-issues tier0 tier0-ts tier0-go tier0-rust tier1-python tier1-python-extended tier2-python tier1-ts tier1-ts-extended tier1-go tier1-go-extended tier1-rust bench-verify all
 
 COMPARE_BASELINE_DIR ?= experiments/pycubrid-post-1.0-optimization/runs/2026-04-12_before-optimization
 COMPARE_CANDIDATE_DIR ?= experiments/pycubrid-post-1.0-optimization/runs/2026-04-12_after-optimization
@@ -15,6 +15,34 @@ GAP_ISSUES_OUTPUT_DIR ?=
 up:
 	docker compose -f docker/compose.yml up -d
 	./scripts/wait_for_db.sh
+
+LAB_COMPOSE = docker compose -f docker/compose.yml
+CSQL = $(LAB_COMPOSE) exec -T --user cubrid cubrid csql -u dba benchdb
+# Pass SQL on as typed: without $(value) and unexport, Make would expand "$(...)" in the
+# statement and could run it as a command on this machine.
+export LAB_SQL = $(value SQL)
+unexport SQL
+
+# The port opens before the database answers, so wait for a query (up to five minutes).
+try: ## Start CUBRID in Docker, wait until it answers and run a first query
+	$(LAB_COMPOSE) up -d
+	@echo "Waiting for the database (up to five minutes)..."
+	@for i in $$(seq 60); do $(CSQL) -c "SELECT 1" >/dev/null 2>&1 && break; sleep 5; done
+	@$(CSQL) -c "SELECT VERSION()" || { \
+		echo "CUBRID did not answer. A container from before CUBRID_DB_HOST was set cannot reopen its" >&2; \
+		echo "database after it is recreated: 'make clean' deletes it, then run 'make try' and 'make seed'." >&2; \
+		exit 1; }
+
+csql: ## Open CUBRID's own SQL shell, or run one statement with SQL="..."
+ifdef SQL
+	@$(CSQL) -c "$$LAB_SQL"
+else
+	@$(LAB_COMPOSE) exec --user cubrid cubrid csql -u dba benchdb
+endif
+
+# The data lives in the container: "make down" and "make clean" remove it.
+docker-down: ## Stop CUBRID and keep the data
+	$(LAB_COMPOSE) stop
 
 down:
 	docker compose -f docker/compose.yml down
