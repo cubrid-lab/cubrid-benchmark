@@ -103,7 +103,7 @@ Reports must describe any deviation from this envelope in the run `notes` field.
 
 ## Comparable Groups
 
-The authoritative comparability model is the experiment structure in `AGENTS.md`.
+The authoritative comparability model is the experiment structure in the [experiment guide](docs/agents/experiments.md#experiment-structure).
 
 A `comparable_group` identifies the measurement surface for valid direct comparison:
 
@@ -169,7 +169,7 @@ The scheduled `representative` workflow lane captures its candidate on the runne
 baseline with `scripts/nightly_compare.py` only among baseline-arm runs with an identical
 identity: the group's first run (`role: baseline`) and later repeats of the baseline condition
 (`role: candidate`, `arm: baseline`). Each such run is one baseline trial for
-`scripts/regression_evidence.py`, so a group recorded by the lifecycle in `AGENTS.md` can reach
+`scripts/regression_evidence.py`, so a group recorded by the lifecycle in the [experiment guide](docs/agents/experiments.md) can reach
 the three-trial bar without a second `role: baseline` run. When none exists it reports `not comparable / needs fresh baseline` and keeps the
 candidate run and report in the workflow artifacts. No workflow lane opens a regression issue:
 a single scheduled run is not issue evidence.

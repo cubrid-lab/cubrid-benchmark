@@ -1,58 +1,31 @@
 # AGENTS.md
 
-## Pull request preparation and writing
+## Rules that always apply
 
-- Before starting, verify the repository's current default branch (`main`), the owning issue/assignee, and existing open or recently merged PRs. Keep one coherent, independently reviewable change; coordinate overlap instead of duplicating work or rewriting a contributor's branch.
-- Open ready PRs against the current default branch. A maintainer-approved release/backport or other integration branch is an explicit, documented exception. If work depends on an unmerged PR, keep it local or draft, name the prerequisite, and rebuild/rebase on the updated target after it merges (including squash merges); check the actual diff and rerun applicable final-head checks before requesting review.
-- Follow this repository's existing PR title convention. Describe the concrete behavior or outcome in plain English, not a vague update, internal task ID, unexplained acronym, or agent narration.
-- Write a concise, self-contained body: problem and before/after behavior, why the approach is needed, focused changes and non-goals, related issue/acceptance criteria and dependencies, and user-facing compatibility/risk when relevant. Use a closing keyword only when the change actually completes its linked issue.
-- Report commands actually run, observed results (including failures/skips), applicable versions and final-head CI links; identify unrun checks and remaining limitations. Distinguish offline/mock checks from real system evidence. Never invent test, review, or approval results, or mark pending work complete. Disclose material agent involvement and actual human verification without generated boilerplate.
-- For feature proposals, claimed gaps or significant design changes, separate observed behavior from inference. Test the strongest plausible existing alternative or counterexample, using the actual supported environment for environment-dependent claims where feasible. Prefer the least new contract; stop implementation and correct the issue if its premise is disproved.
-- For maintainer-directed changes that add a stable public contract, runtime dependency, or material compatibility/support commitment, record the user need, alternatives, continuing maintenance cost and an explicit local product decision before implementation. Triage or green CI is not product approval; research is not implementation authorization. This does not restrict human-led outside contributors from proposing changes under local contribution rules or add a blanket approval gate for ordinary fixes.
-- For a bug fix, include the minimal reproduction and a durable regression check when feasible, or explain why not. Report the environment and classify product, upstream/server or environment limitations; do not hide failures through broad skips or suppressions. For claims about another project, link its evidence as context; keep acceptance, validation and ownership local.
-- If adding temporary tooling, identify its purpose, owner, local issue, evidence location and removal/review trigger. Prefer one-off manual execution over permanent CI for one-off work; justify new ongoing CI/test cost. Preserve stable supported tools and existing required checks.
-- Before readiness and merge, recheck the base, head, focused diff, dependencies, actual CI/review results and unresolved findings. A skipped/stale/rate-limited bot review is not evidence of review. Preserve the repository's existing CI, security, contributor, independent review and release requirements; this guidance adds no new required check or merge authority.
+This is the short form. The guides in the next section have the full rules, and they win if the two differ.
 
-**Verify the PR on GitHub.** Compare the base selector with the repository's
-current default branch and inspect Files changed. With GitHub CLI, use
-`gh repo view OWNER/REPO --json defaultBranchRef` and
-`gh pr view NUMBER --repo OWNER/REPO --json baseRefName,headRefOid,isDraft`.
-If the base differs, stop and confirm the documented exception. If the PR is
-a draft or a prerequisite is open, wait. Repeat after retargeting or a new
-commit and verify the diff, checks and review on the displayed commit.
+- Make one focused change. Before you start, check current `main`, the issue, its assignee and open pull requests. Do not take over claimed work.
+- An existing `good first issue` is for people, including people who direct an AI agent. An agent that works on its own must not claim, comment on, label, implement or close one.
+- A new public interface, runtime dependency or supported version needs a maintainer decision before you implement it.
+- Merge only when a maintainer tells you to. Never merge a release pull request, push a tag, publish, or change a version by hand.
+- Do not weaken CI, security checks or branch protection, and do not skip a test to hide a failure.
+- Never report a test, review or approval that did not happen. Say what you did not run, and what an AI agent did.
+- Answer every review comment before a merge, including comments from bots.
+- Pull request titles are `type: description` or `type(scope): description`, without an issue number or a final period.
+- Write issues, pull requests and comments in plain English for a reader who does not know the work. Explain internal names and numbers.
+- Report a vulnerability privately, as [SECURITY.md](SECURITY.md) says, never in a public issue or pull request.
 
-## Human-led and bounded autonomous contributions
+## Guides to open for your task
 
-Human-only and human-directed AI-assisted contributions are equally welcome under the existing unclaimed-work path; no agent tool or tool-specific reviewer is required.
+Your tool loads this file but not the guides. Open the guide before you do that kind of work; its rules are as binding as the ones here.
 
-`good first issue` and any newcomer-reserved task are exclusively for human-led contributors, including people who direct AI assistance. Autonomous agents (external or maintainer-operated) must never claim, comment on, edit, assign, relabel, close, implement, submit PRs for, or otherwise take over or bypass existing newcomer-reserved issues. There are no exceptions, even with specific maintainer authorization. Human maintainers manage any newcomer issue lifecycle; agents may discover and report new opportunities without taking ownership or touching existing newcomer-reserved issues.
-
-External or maintainer-operated autonomous agents may participate only on explicitly authorized, narrowly scoped, non-reserved local issues with an accountable human operator and a verified GitHub assignee. Check ownership and overlapping PRs, record acceptance criteria, affected files, non-goals and stop conditions before work, and stop when scope, permission, safety or evidence is uncertain. This is not authorization for other work, workflow privileges, merge or release. Report material agent involvement, actual checks and results, omitted checks, residual risks and the extent of human verification truthfully. No evaluation score or author/self-review replaces applicable CI, independent review or required human approval; a separate agent review may satisfy an existing independent-review requirement only where local policy permits, never a required human approval.
-
-Preserve reproducible benchmark methods, raw evidence, version/context, comparison semantics and actual run counts; no fabricated benchmark numbers. Existing local engineering, testing, security, review and release requirements remain unchanged. Record and review actual evidence from a bounded pilot before expanding autonomous participation.
-
-## PR review outcomes (common decision rules)
-
-Apply the same outcome rules to human-authored and AI-assisted PRs. Review the actual diff, linked issue, compatibility, tests, documentation, safety and risks on the **current head commit**.
-
-- **`APPROVE`** when the reviewed code has no substantive blocking finding. An optional improvement may be suggested in the approval; do not leave a clean external PR at `COMMENT` solely because of non-blocking polish. Re-evaluate if the head changes.
-- **`REQUEST_CHANGES`** for a concrete must-fix correctness, regression, test, compatibility, security, safety or policy finding. Point to the affected code and an observable failure/acceptance condition; re-review after a fix.
-- **`COMMENT`** for a question, preliminary/undecided review, or a non-decisional note. For a PR authored by the same GitHub account, GitHub self-approval is unavailable: record review findings honestly instead of manufacturing an independent approval.
-- **Approval is not CI or workflow authorization.** A code review may be approved before CI finishes, but `action_required`, pending, failed, stale, skipped required checks or a workflow awaiting an external-contributor run authorization are **not** passing CI. The workflow-run authorization is separate from a PR `APPROVE`.
-- **Merge only after all applicable gates.** Check required statuses on the final head, unresolved threads, repository-specific integration/security/independent-review requirements, protected paths and the maintainer's explicit merge decision. AI/bot output is advisory, never human approval or executed-test evidence. An approval never waives a release/publishing gate, permits admin bypass of failing checks, or authorizes automatic merging of security/workflow changes.
-
-This section standardizes review **outcomes**, not branch protection, required reviewer counts, contributor reservations, release cadence or project-specific safety gates.
-
-## Organization PR review standard
-
-This repository follows the CUBRID Lab [PR review standard](https://github.com/cubrid-lab/.github/blob/main/docs/PR_REVIEW_STANDARD.md): check the automated review results (CodeRabbit, Greptile and, where enabled, CodeQL) and reply to every review comment, including late ones, before merging; get an independent (agent or human) review for library code, public API, CI/publish workflows and release notes; the author does not approve their own PR. AI and bot findings stay advisory, but each one still gets a reply. The other review rules in this file apply in addition; where one of them asks for less, the standard applies.
-
-## Issue and pull request guidance (cubrid-benchmark)
-
-See the [local contribution guidelines](CONTRIBUTING.md). Issue titles use only a type prefix (`feat:`, `bug:`, `docs:`, etc.), not a required module scope. Describe the human-readable goal or observed defect, relevant evidence and verifiable acceptance criteria. Triage determines validity, duplication, scope, priority and size; PR and commit titles retain the existing Conventional Commits requirements and CI. Avoid personal comments, opaque internal IDs and agent narration.
-
-
-Project knowledge base for AI coding agents.
+| When you | Read first |
+|---|---|
+| Open, change, review or merge a pull request | [Pull request guide](docs/agents/pull-requests.md) |
+| File, check, triage or label an issue | [Issue guide](docs/agents/issues.md) |
+| Add or compare an experiment or a run | [Experiment guide](docs/agents/experiments.md) |
+| Write issue, pull request, review or documentation text, or code comments | [Writing guide](docs/agents/writing.md) |
+| Work without a person directing each step | [Autonomous work guide](docs/agents/autonomous-work.md) |
 
 ## Project Overview
 
@@ -122,151 +95,6 @@ flowchart TD
 | `scripts/normalize_results.py` | Parse pytest-benchmark JSON, Go benchstat, tinybench output → unified JSON |
 | `Makefile` | Orchestrate benchmark tiers and database lifecycle |
 | `.github/workflows/bench.yml` | PR checks, weekly CUBRID-only representative lane, manual full suite (see `RUNBOOK.md`) |
-
-## Experiment Structure
-
-All benchmark results live under `experiments/`. Each experiment is a self-contained folder
-with a fixed definition and one or more immutable runs.
-
-### Directory Layout
-
-```
-experiments/
-├── _template/                              # Copy this to start a new experiment
-│   ├── README.md                           # Report template
-│   ├── experiment.yaml                     # Experiment definition
-│   └── runs/
-│       └── _template/
-│           └── run.yaml                    # Run metadata template
-├── <experiment-slug>/
-│   ├── README.md                           # Rolling report + run history
-│   ├── experiment.yaml                     # Fixed experiment definition
-│   └── runs/
-│       └── <YYYY-MM-DD_label>/             # One folder per execution
-│           ├── run.yaml                    # Environment, conditions, comparable_group
-│           ├── raw/                        # Raw JSON, CSV — original measurement output
-│           ├── derived/                    # summary.json, metrics.csv (optional)
-│           └── figures/                    # Charts for this run (optional)
-```
-
-### Naming Conventions
-
-- **Experiment slug**: lowercase, hyphenated, descriptive (e.g. `driver-comparison`, `baseline-multilang`)
-- **Run ID**: `YYYY-MM-DD_label` (e.g. `2026-03-27_before-optimization`, `2026-04-15_after-parse-int-fix`)
-- Run IDs must sort chronologically
-
-### experiment.yaml — Experiment Definition
-
-Defines WHAT is being measured. Fixed for the lifetime of the experiment.
-
-```yaml
-id: driver-comparison                       # Must match folder name
-title: "pycubrid vs CUBRIDdb"
-status: active                              # active | completed | archived
-question: "What is the performance gap between pycubrid and CUBRIDdb?"
-system_under_test: "pycubrid"
-workload:
-  name: "tier1"
-  schema: default
-  dataset: benchmark-default
-protocol:
-  warmup: "30-50 iterations discarded"
-  measurement: "200 iterations, time.perf_counter_ns()"
-  iterations: 5
-  metrics: [throughput, p50_ms, p95_ms, p99_ms]
-repro:
-  setup: "docker compose up -d"
-  run: "command to reproduce"
-```
-
-### run.yaml — Run Metadata
-
-Defines the CONDITIONS of a specific execution. Every run gets one.
-
-```yaml
-run_id: "2026-03-27_before-optimization"
-date: "2026-03-27T00:00:00Z"
-label: "before-optimization"
-role: baseline                              # baseline | candidate
-compares_to: null                           # run_id of baseline (if role=candidate)
-comparable_group: "devbox-i5-4200M-linux5.15-docker-cubrid112"
-
-environment:
-  host:
-    hostname: "devbox"
-    cpu: "Intel Core i5-4200M @ 2.50GHz"
-    cores: 4
-    memory_gb: 15.3
-    os: "Linux"
-    kernel: "5.15.0-173-generic"
-  software:
-    python: "CPython 3.12.8"
-    cubrid_server: "11.2"
-    docker: "24.0.5"
-  drivers:
-    pycubrid: "0.5.0"
-    cubriddb: "9.3.0.1"
-  database:
-    name: benchdb
-    host: localhost
-    port: 33000
-    autocommit: false
-
-artifacts:
-  raw_dir: raw/
-  figures_dir: figures/
-
-notes: ""
-```
-
-### Comparable Groups and Before/After Comparisons
-
-The Performance Loop requires before/after evidence: measure → optimize → re-measure.
-Comparisons are only valid between runs in the **same comparable group**.
-
-**Rules:**
-
-1. A `comparable_group` is a string identifying: machine + CPU + OS + Docker + DB version
-2. Runs with the same `comparable_group` and an identical measured `comparison_identity` can be
-   compared directly. `scripts/run_provenance.py capture` measures the identity and derives the
-   group; never copy a group string from another run (see `REPRODUCIBILITY.md`, "Measured
-   comparison identity")
-3. If hardware or DB version changes, start a new comparable group with a new baseline
-4. The first run in a group has `role: baseline`. Subsequent runs have `role: candidate` with `compares_to: <baseline-run-id>`.
-   `role` is the run's place in that lifecycle. `arm` (`baseline` or `candidate`, default: the role)
-   is the condition it measured: a later repeat of the baseline condition is `role: candidate`,
-   `arm: baseline` (`run_provenance.py capture --arm baseline`) and counts as a baseline trial.
-   A `role: baseline` run is always the baseline arm. Runs without an `arm` key keep their role as arm; an explicit `arm: null` or empty value is rejected.
-5. **Never overwrite a run folder** — every execution creates a new immutable run
-
-**Example lifecycle:**
-
-```
-runs/
-├── 2026-03-27_before-optimization/     # role: baseline
-├── 2026-03-28_before-optimization-2/   # role: candidate, arm: baseline (repeat of the baseline condition)
-├── 2026-04-10_after-parse-int-fix/     # role: candidate, compares_to: 2026-03-27_before-optimization
-├── 2026-04-20_after-dispatch-table/    # role: candidate, compares_to: 2026-03-27_before-optimization
-└── 2026-05-01_new-machine-baseline/    # role: baseline (new comparable_group)
-```
-
-### Adding a New Experiment
-
-1. Copy `experiments/_template/` to `experiments/<new-slug>/`
-2. Fill in `experiment.yaml` with the experiment definition
-3. Create first run folder: `runs/YYYY-MM-DD_label/`
-4. Fill in `run.yaml` with environment and conditions
-5. Place raw data in `raw/`, charts in `figures/`
-6. Write results in `README.md` with run history table
-7. Add a row to the root `README.md` experiments table
-
-### Adding a New Run to an Existing Experiment
-
-1. Create new run folder: `runs/YYYY-MM-DD_label/`
-2. Fill in `run.yaml` — set `compares_to` if this is a candidate run
-3. Verify `comparable_group` matches the baseline you're comparing against
-4. Place raw data and charts
-5. Update experiment `README.md` run history table and conclusion
 
 ## Development
 
@@ -404,28 +232,6 @@ Examples:
 }
 ```
 
-## Development Workflow (cubrid-lab org standard)
-
-Use the same PR review and merge criteria for human work and any AI coding
-tool (OpenCode, Codex, Claude Code, ChatGPT, Copilot and others).
-There is no tool-specific Oracle/Copilot mandatory approval route.
-
-1. Implement one focused change with tests and affected documentation.
-2. Use required GitHub Actions CI checks as the authoritative evidence at the
-   final PR head. Local tests and lint are encouraged, not another merge gate.
-   Preserve the project's CUBRID functional Tier 0 and relevant benchmark
-   validation without substituting timing data for functional correctness.
-3. Review correctness, safety, maintainability and benchmark reproducibility.
-   Oracle, Copilot and `agent-review` are optional advisory sources.
-4. Resolve or disposition findings and have the responsible maintainer decide
-   whether to merge after validating required CI and relevant evidence.
-
-**Security-sensitive paths:** changes to `.github/workflows/bench.yml`
-(which may write to `gh-pages`) and `scripts/file_regression_issue.py`
-(which writes GitHub issues) require explicit review of write permissions
-and published output, confirmed by an independent maintainer regardless
-of implementation tool. Keep existing release and security controls.
-
 ## Benchmark Tiers
 
 Exact contracts of the Python workloads are in `docs/WORKLOADS.md`; the lists below are the
@@ -527,51 +333,3 @@ All optimization work in pycubrid and sqlalchemy-cubrid must be validated here.
   MySQL") are **historical**. They mixed DBMS and driver differences, are not optimization
   targets, and live only in `experiments/baseline-multilang` and
   `experiments/benchforge-pycubrid-vs-pymysql`.
-
-## Human-readable communication (all agents)
-
-For this repository, use the human-readable communication rules below.
-Here it covers code comments, test names and assertions, benchmark tier
-labels, experiment metadata and PR or review claims: say what is measured or
-checked, against which baseline, why the check matters and its limits, before
-any tier code, issue number or scenario label. This repository's benchmark,
-provenance, statistical and CI rules keep precedence; do not change results,
-thresholds or hard-coded counts for wording alone. The notes below are the
-local application of that rule.
-
-Use this rule for text authored or edited by Codex, Claude Code, OpenCode,
-ChatGPT, Copilot, or any other agent. It applies to issues, PRs, reviews,
-comments, checklists, status updates, commit summaries, release notes,
-documentation, presentations, and other maintainer-facing writing.
-
-- Write for a reader unfamiliar with the underlying script, storyboard,
-  automation run, or agent plan. Name the actual project, component,
-  action, evidence, and location in ordinary, clear language.
-- Never use unexplained internal identifiers as reader-facing labels or
-  checklist instructions (for example, `H1, P1, C1, K1, F2` or `A1/B1/R1/R2`).
-  Do not substitute `P1`/`P2` for repository priority labels.
-- When an internal identifier is necessary for accurate cross-reference,
-  **describe the subject first**, then add the identifier in context:
-  `benchmark overview (0:20; section 1)`. Use descriptive
-  names and timestamps, section titles, or paths wherever practical.
-- Use natural, actionable wording. Prefer `Listen to the full narration and
-  verify the pronunciation of each project name` to `Maintainer full listen`.
-  Avoid compressed task fragments, unexplained acronyms, and generated
-  process/status jargon.
-- Keep legitimate technical identifiers unchanged in code, tests, structured
-  data, logs, specifications, and exact evidence references. Issue numbers,
-  filenames, command names, APIs, error codes, and hashes are not prohibited.
-  Do not break machine-readable references to improve prose.
-- Before publishing, reread the text as a first-time maintainer. It should
-  state what happened or needs to happen, why, and where without requiring a
-  separate lookup table. Edit an existing editable comment to correct unclear
-  wording rather than adding redundant follow-up comments.
-
-This is a local writing convention, not a new CI check, reviewer approval,
-or merge gate. Keep existing repository-specific technical and safety rules.
-
-## Repository-specific issue and PR evidence
-
-This repository owns **reproducible performance experiments and their measured datasets**. Issue and PR titles, bodies, ADR/design discussions and release or publication claims must start with **this repository's** affected files and observable behavior. Check experiment.yaml/run.yaml, pinned workloads, repeat runs, machines, SQL queries, and the exact benchmark comparison method. Do not reuse the rationale, issue tracker, implementation plan, test command, supported version claim or release schedule of another CUBRID Lab repository.
-
-Other driver packages or databases may be named as **measured subjects**, never used as proof of results or as a release authority. When an external link represents a real integration, specification or independent comparison, explain why it is needed and distinguish external context from locally tested evidence. Before review, scan the issue/PR title and description, contributor/agent guidance, documentation and published notes for incorrect project names or cross-language tooling. Keep the existing local CI, security and maintainer approval rules unchanged; this is a manual writing check, not an additional CI gate.
