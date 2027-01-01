@@ -17,21 +17,27 @@ up:
 	./scripts/wait_for_db.sh
 
 LAB_COMPOSE = docker compose -f docker/compose.yml
-CSQL = $(LAB_COMPOSE) exec -T cubrid csql -u dba benchdb
-# $(value) passes SQL on as typed; otherwise Make would expand a "$" in the statement.
+CSQL = $(LAB_COMPOSE) exec -T --user cubrid cubrid csql -u dba benchdb
+# Pass SQL on as typed: without $(value) and unexport, Make would expand "$(...)" in the
+# statement and could run it as a command on this machine.
 export LAB_SQL = $(value SQL)
+unexport SQL
 
 # The port opens before the database answers, so wait for a query (up to five minutes).
 try: ## Start CUBRID in Docker, wait until it answers and run a first query
 	$(LAB_COMPOSE) up -d
+	@echo "Waiting for the database (up to five minutes)..."
 	@for i in $$(seq 60); do $(CSQL) -c "SELECT 1" >/dev/null 2>&1 && break; sleep 5; done
-	@$(CSQL) -c "SELECT VERSION()"
+	@$(CSQL) -c "SELECT VERSION()" || { \
+		echo "CUBRID did not answer. A container from before CUBRID_DB_HOST was set cannot reopen its" >&2; \
+		echo "database after it is recreated: 'make clean' deletes it, then run 'make try' and 'make seed'." >&2; \
+		exit 1; }
 
 csql: ## Open CUBRID's own SQL shell, or run one statement with SQL="..."
 ifdef SQL
 	@$(CSQL) -c "$$LAB_SQL"
 else
-	@$(LAB_COMPOSE) exec cubrid csql -u dba benchdb
+	@$(LAB_COMPOSE) exec --user cubrid cubrid csql -u dba benchdb
 endif
 
 # The data lives in the container: "make down" and "make clean" remove it.

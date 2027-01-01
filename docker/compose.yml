@@ -5,6 +5,8 @@ services:
     shm_size: 256m
     environment:
       CUBRID_DB: benchdb
+      # A fixed host name, so a recreated container can open the same database.
+      CUBRID_DB_HOST: localhost
     ports:
       - "127.0.0.1:${CUBRID_TEST_PORT:-33000}:33000"
     healthcheck:
